@@ -15,7 +15,8 @@ SITE = ROOT / "site"
 GSAP_VERSION = "3.15.1"
 GSAP_FILES = ["gsap.min.js", "ScrollTrigger.min.js", "SplitText.min.js", "DrawSVGPlugin.min.js", "Flip.min.js",
               "Draggable.min.js", "InertiaPlugin.min.js", "ScrambleTextPlugin.min.js", "Physics2DPlugin.min.js",
-              "CustomEase.min.js", "CustomWiggle.min.js"]
+              "CustomEase.min.js", "CustomWiggle.min.js", "CustomBounce.min.js", "MotionPathPlugin.min.js",
+              "MorphSVGPlugin.min.js", "ScrollToPlugin.min.js", "Observer.min.js"]
 
 
 @pytest.fixture(scope="module")
@@ -106,10 +107,49 @@ def test_the_motion_script_does_not_load_or_draw_data(motion):
 def test_every_shipped_plugin_is_used(motion):
     """No plugin rides along unused. Each file the page loads is one the motion script calls."""
     for name in ("ScrollTrigger", "SplitText", "DrawSVGPlugin", "Flip", "Draggable", "InertiaPlugin",
-                 "ScrambleTextPlugin", "Physics2DPlugin", "CustomEase", "CustomWiggle"):
+                 "ScrambleTextPlugin", "Physics2DPlugin", "CustomEase", "CustomWiggle", "CustomBounce",
+                 "MotionPathPlugin", "MorphSVGPlugin", "ScrollToPlugin", "Observer"):
         assert f"window.{name}" in motion, f"{name} is loaded but never used"
-    for call in ("Flip.fit(", "Draggable.create(", "scrambleText:", "physics2D:", "CustomWiggle.create(", "SplitText.create("):
+    for call in ("Flip.fit(", "Draggable.create(", "scrambleText:", "physics2D:", "CustomWiggle.create(", "SplitText.create(",
+                 "CustomBounce.create(", "motionPath:", "morphSVG:", "scrollTo:", "Observer.create(", "drawSVG:",
+                 "containerAnimation:"):
         assert call in motion
+
+
+def test_the_cover_is_short_and_can_be_skipped(motion, styles):
+    """The opening cover must never stand between a reader and the page for long."""
+    cover = motion.split("function cover(")[1].split("function intro(")[0]
+    for event in ("keydown", "pointerdown", "wheel", "touchstart"):
+        assert f'"{event}"' in cover, f"the cover ignores {event}"
+    assert "sessionStorage" in cover, "the cover shows again on every page of one visit"
+    # It also leaves by the clock, so a browser that hands out few frames cannot stretch it.
+    assert "setTimeout(" in cover and "timeline.progress(1)" in cover
+    assert "window.scrollY" in cover and "location.hash" in cover
+    # The screen it leaves behind before the script starts depends on the motion mark too.
+    assert ".motion:not(.motion-ready) body::before" in styles
+
+
+def test_the_statement_and_the_year_cards_are_whole_without_motion(page, styles):
+    """Both new blocks are plain markup. Motion only decides how they arrive."""
+    assert 'id="statement"' in page and 'class="statement-text"' in page
+    assert 'id="years-track"' in page
+    rules = re.sub(r"/\*.*?\*/", "", styles, flags=re.DOTALL)
+    # Without the walk the row of years scrolls sideways by itself.
+    assert re.search(r"\.years-view\s*\{[^}]*overflow-x:\s*auto", rules)
+    assert re.search(r"\.years\.walk \.years-view\s*\{[^}]*overflow:\s*hidden", rules)
+
+
+def test_labels_are_plain(page, styles):
+    """No monospace face, no tracked capitals on small labels, no dash or slash dressing."""
+    assert "Mono" not in page and "font-mono" not in styles
+    for mark in ("—", "–", "−", "·", "→"):
+        assert mark not in page, f"{mark!r} is in the page"
+    rules = re.sub(r"/\*.*?\*/", "", styles, flags=re.DOTALL)
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", rules):
+        if "text-transform: uppercase" in body:
+            names = [part.strip() for part in selector.split(",")]
+            assert all(name in (".wordmark", "h1", ".chapter-word", ".footer-word") for name in names), names
+    assert "backdrop-filter" not in styles
 
 
 def test_chapter_openers_carry_their_crowd_without_motion(page):

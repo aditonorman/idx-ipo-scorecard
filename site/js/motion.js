@@ -26,6 +26,11 @@
   const Physics = window.Physics2DPlugin;
   const CustomEase = window.CustomEase;
   const CustomWiggle = window.CustomWiggle;
+  const CustomBounce = window.CustomBounce;
+  const MotionPath = window.MotionPathPlugin;
+  const MorphSVG = window.MorphSVGPlugin;
+  const ScrollTo = window.ScrollToPlugin;
+  const Observer = window.Observer;
   const root = document.documentElement;
 
   const EASE = "power3.out";
@@ -40,7 +45,7 @@
   const tidy = []; // listeners and observers to remove when motion goes off
   let backstop = null;
   const backstopItems = new WeakMap();
-  let blocks = []; // figures and tables that rise into place
+  const riders = new WeakMap(); // line chart -> the marker that rides its median
   const scenes = new Map(); // crowd strip -> the scene its chapter plays
   // The hero chart's replay: f runs from the IPO price (0) to a year after listing (1).
   const replay = { f: 1, line: 0, held: false, used: false, span: 0, shares: null, parts: null, drag: null };
@@ -161,6 +166,73 @@
 
   // ---------- The top of the page ----------
 
+  /** The cover. Every IPO measured gets one dot, lit in the order they listed and in the colour of its
+      first day, while the count runs with them. It lifts after a second and a half, or at once on a key,
+      a press or a scroll. A reader sees it once a visit, and not when the page opens part of the way down.
+      `lift` is called as the cover starts to rise. Returns the paused sequence, or null when there is no cover. */
+  function cover(lift) {
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem("ipo-scorecard-cover") === "1";
+    } catch (error) { /* storage is optional */ }
+    const list = IPO.ipos.filter((ipo) => ipo.day_1 != null).sort((a, b) => (a.listing_date < b.listing_date ? -1 : 1));
+    if (seen || !list.length || window.scrollY > 8 || location.hash.length > 1) return null;
+    try {
+      sessionStorage.setItem("ipo-scorecard-cover", "1");
+    } catch (error) { /* storage is optional */ }
+
+    const el = IPO.el;
+    const total = list.length;
+    const ups = [0];
+    list.forEach((ipo) => ups.push(ups[ups.length - 1] + (ipo.day_1 > 0 ? 1 : 0)));
+    const dots = list.map(() => el("i"));
+    const number = el("p", { class: "cover-count led", text: "0" });
+    const above = el("b", { text: "0" });
+    const rows = window.innerWidth < 700 ? 9 : 5;
+    const face = el("div", { class: "cover-face night" },
+      el("div", { class: "cover-in" },
+        number,
+        el("p", { class: "cover-label" }, "Indonesian IPOs since " + list[0].listing_date.slice(0, 4) + ". ", above, " closed their first day above the IPO price."),
+        el("div", { class: "cover-dots", style: { "--per-row": Math.ceil(total / rows) } }, dots)));
+    const sheet = el("div", { class: "cover-sheet" });
+    const box = el("div", { class: "cover", "aria-hidden": "true" }, sheet, face);
+    document.body.append(box);
+    tidy.push(() => box.remove());
+
+    let lit = 0;
+    const state = { n: 0 };
+    const show = () => {
+      const n = Math.round(state.n);
+      for (; lit < n; lit++) dots[lit].className = list[lit].day_1 > 0 ? "up" : "down";
+      number.textContent = String(n);
+      above.textContent = String(ups[n]);
+    };
+    let lifted = false;
+    const timeline = gsap.timeline({ paused: true });
+    timeline
+      .to(state, { n: total, duration: 1.25, ease: "power2.inOut", onUpdate: show }, 0.1)
+      .addLabel("lift", 1.7)
+      .call(() => {
+        lifted = true;
+        lift();
+      }, null, "lift")
+      .to(face, { yPercent: -100, duration: 0.85, ease: "power4.inOut" }, "lift")
+      .to(sheet, { yPercent: -100, duration: 0.85, ease: "power4.inOut" }, "lift+=0.12")
+      .call(() => box.remove());
+    // Anyone in a hurry goes straight to the page.
+    const hurry = () => {
+      if (!lifted && timeline.isActive()) timeline.seek("lift", false);
+    };
+    for (const type of ["keydown", "pointerdown", "wheel", "touchstart"]) listen(window, type, hurry, { passive: true });
+    // A cover must never stand in the way. A browser that hands out few frames, as a background tab or an
+    // embedded view does, would stretch it. After three and a half seconds by the clock it goes, finished or not.
+    const limit = setTimeout(() => {
+      if (box.isConnected) timeline.progress(1);
+    }, 3500);
+    tidy.push(() => clearTimeout(limit));
+    return timeline;
+  }
+
   /** The headline, the standfirst and the hero chart, in one sequence. */
   function intro() {
     const chart = document.getElementById("fig-hero");
@@ -172,14 +244,12 @@
     });
 
     timeline
-      .from(".hero .eyebrow > *", { autoAlpha: 0, x: -14, duration: 0.6, stagger: 0.08, clearProps: CLEAR }, 0.05)
       .from(".h1-in", { yPercent: 132, duration: 1.1, ease: TEXT_EASE, stagger: 0.13, clearProps: "transform" }, 0.1)
       // "Pop" jumps past its line and settles.
       .from("h1 .pop", { yPercent: 44, scale: 0.84, transformOrigin: "0% 100%", duration: 0.8, ease: "back.out(2.8)", clearProps: "transform" }, 0.62)
       // "Fade" starts solid and level. Each letter then thins, dims and sinks to where the stylesheet keeps it.
       .from("h1 .fade i", { y: 0, opacity: 1, fontWeight: 900, duration: 0.85, ease: "power2.inOut", stagger: 0.11, clearProps: "transform,opacity,fontWeight" }, 1.0)
       .add(lines(".standfirst", { stagger: 0.08 }), 0.8)
-      .from(".hero-facts > div", { autoAlpha: 0, y: 16, duration: 0.6, stagger: 0.09, clearProps: CLEAR }, 1.0)
       .from(".hero-figure", { autoAlpha: 0, duration: 0.8, ease: "power1.out", clearProps: CLEAR }, 0.5);
 
     // Every IPO's first year, replayed from the IPO price to day 365. The handle under the chart rides along,
@@ -195,12 +265,6 @@
     // "Pop" throws off a handful of dots as it lands.
     if (Physics) timeline.call(() => burst(document.querySelector("h1 .pop")), null, 0.98);
 
-    // The three figures under the standfirst settle out of noise.
-    if (Scramble) {
-      all(".hero-facts dd").forEach((node, position) => {
-        timeline.to(node, { scrambleText: { text: "{original}", chars: "0123456789", speed: 0.7, tweenLength: false }, duration: 0.9, ease: "none" }, 1.1 + position * 0.1);
-      });
-    }
     return timeline;
   }
 
@@ -508,6 +572,39 @@
     if (toggle) listen(toggle, "click", pace); // the page flips the "paused" class first
     pace();
 
+    // The tape can be pulled along by hand. Let go and it keeps the speed of the pull for a moment.
+    const view = band.querySelector(".tape-view");
+    if (Observer && view) {
+      let pulled = false;
+      const pull = Observer.create({
+        target: view,
+        type: "touch,pointer",
+        dragMinimum: 4,
+        onPress: () => (pulled = false),
+        onDrag: (self) => {
+          const span = run.scrollWidth / 2;
+          if (!span) return;
+          pulled = true;
+          loop.totalTime(loop.totalTime() - (self.deltaX / span) * loop.duration());
+        },
+        onDragEnd: (self) => {
+          const span = run.scrollWidth / 2;
+          if (!span || band.classList.contains("paused")) return;
+          const push = gsap.utils.clamp(-14, 14, -self.velocityX / (span / loop.duration()));
+          gsap.to(loop, { timeScale: push, duration: 0.15, ease: "power2.out", overwrite: true });
+          calm.restart(true);
+        },
+      });
+      tidy.push(() => pull.kill());
+      // A pull that ends on a ticker must not also open that company.
+      listen(view, "click", (event) => {
+        if (!pulled) return;
+        pulled = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }, true);
+    }
+
     // Nothing runs while the tape is off screen.
     ScrollTrigger.create({
       trigger: band,
@@ -566,7 +663,7 @@
         const text = link.textContent;
         listen(link, "pointerenter", (event) => {
           if (event.pointerType !== "mouse") return;
-          gsap.to(link, { scrambleText: { text, chars: "upperCase", speed: 0.9, tweenLength: false }, duration: 0.45, ease: "none", overwrite: true });
+          gsap.to(link, { scrambleText: { text, chars: "lowerCase", speed: 0.9, tweenLength: false }, duration: 0.45, ease: "none", overwrite: true });
         });
         tidy.push(() => {
           gsap.killTweensOf(link);
@@ -594,9 +691,66 @@
     listen(window, "resize", () => current && point(current, true));
   }
 
+  /** A link to a place on this page travels there, instead of jumping. */
+  function jumps() {
+    if (!ScrollTo) return;
+    const mast = document.querySelector(".masthead");
+    listen(document, "click", (event) => {
+      const link = event.target.closest ? event.target.closest('a[href^="#"]') : null;
+      if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const name = link.getAttribute("href").slice(1);
+      const target = name ? document.getElementById(name) : null;
+      if (!target) return;
+      event.preventDefault();
+      const room = (mast ? mast.offsetHeight : 0) + (target.classList.contains("chapter-anchor") ? 0 : 12);
+      const y = name === "top" ? 0 : Math.max(0, target.getBoundingClientRect().top + window.scrollY - room);
+      gsap.to(window, {
+        scrollTo: { y, autoKill: true },
+        duration: gsap.utils.clamp(0.6, 1.5, Math.abs(y - window.scrollY) / 4200),
+        ease: "power3.inOut",
+        overwrite: true,
+      });
+      history.pushState(null, "", "#" + name);
+      if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    });
+  }
+
+  /** The finding in four sentences. The words are dim until the scroll reaches them, and on a screen
+      that fits the block it holds still while they fill in. Every figure is the true one throughout. */
+  function statement() {
+    const block = document.getElementById("statement");
+    const text = block && block.querySelector(".statement-text");
+    if (!text || !SplitText) return;
+    const mast = document.querySelector(".masthead");
+    const mastHeight = () => (mast ? mast.offsetHeight : 0);
+    const split = SplitText.create(all(".s-line", text), { type: "words", aria: "none" });
+    block.classList.add("staged");
+    const held = window.innerHeight >= 540 && text.offsetHeight + 48 <= window.innerHeight - mastHeight();
+    if (!held) block.classList.remove("staged");
+    tidy.push(() => {
+      block.classList.remove("staged");
+      split.revert();
+    });
+    gsap.timeline({
+      defaults: { ease: "none" },
+      scrollTrigger: {
+        trigger: block,
+        start: held ? () => "top " + mastHeight() : "top 64%",
+        end: held ? "+=150%" : "bottom 58%",
+        pin: held,
+        anticipatePin: held ? 1 : 0,
+        scrub: 0.5,
+      },
+    })
+      .fromTo(split.words, { opacity: 0.16 }, { opacity: 1, duration: 0.25, stagger: 0.1 })
+      .to({}, { duration: held ? 0.6 : 0.1 });
+  }
+
   // ---------- Blocks coming into view ----------
 
-  /** Exhibit headers: the rule and label wipe in, the heading rises line by line, the text follows. */
+  /** Exhibit headers: the rule draws across, the heading rises line by line out of a mask, the text follows.
+      Figures and tables get no entrance of their own. A chart builds its own marks, and that is the motion. */
   function heads() {
     all(".ex-head[data-reveal]").forEach((head) => {
       const eyebrow = head.querySelector(".eyebrow");
@@ -612,27 +766,9 @@
             { clipPath: "inset(0% 0% 0% 0%)", duration: 0.95, ease: "power2.inOut", clearProps: "clipPath" }, 0);
         }
         if (title) timeline.add(lines(title), 0.12);
-        if (text.length) timeline.from(text, { autoAlpha: 0, y: 22, duration: 0.8, stagger: 0.1, clearProps: CLEAR }, 0.32);
+        if (text.length) timeline.from(text, { autoAlpha: 0, duration: 0.6, ease: "power1.out", stagger: 0.08, clearProps: CLEAR }, 0.4);
         return timeline;
       });
-    });
-  }
-
-  /** Figures and tables rise into place. Blocks that arrive together follow one another. */
-  function reveals() {
-    blocks = all("[data-reveal]").filter((node) => !node.matches(".ex-head, .board-grid"));
-    if (!blocks.length) return;
-    gsap.set(blocks, { autoAlpha: 0, y: 30 });
-    ScrollTrigger.batch(blocks, {
-      start: "top 90%",
-      once: true,
-      onEnter: (batch) => {
-        // After a jump down the page, the blocks that were passed must not hold up the ones in view.
-        const passed = batch.filter((node) => node.getBoundingClientRect().bottom < 0);
-        const seen = batch.filter((node) => !passed.includes(node));
-        if (passed.length) gsap.set(passed, { clearProps: CLEAR });
-        if (seen.length) gsap.to(seen, { autoAlpha: 1, y: 0, duration: 0.75, ease: EASE, stagger: 0.12, overwrite: true, clearProps: CLEAR });
-      },
     });
   }
 
@@ -661,7 +797,7 @@
     }, "top 86%");
   }
 
-  /** A chapter opener: the rule draws, the word lands letter by letter, the sentence follows.
+  /** A chapter opener: the word lands letter by letter, the sentence follows.
       The three openers with a crowd under the word then hold the screen while the scroll moves the crowd. */
   function chapters() {
     const mast = document.querySelector(".masthead");
@@ -669,7 +805,7 @@
       const kicker = chapter.querySelector(".chapter-kicker");
       const word = chapter.querySelector(".chapter-word");
       const line = chapter.querySelector(".chapter-line");
-      if (!kicker || !word || !line) return;
+      if (!word || !line) return;
       const numeral = line.querySelector(".led");
       const figure = chapter.querySelector(".crowd-figure");
       const host = figure && figure.querySelector(".crowd");
@@ -686,11 +822,10 @@
       gsap.set([kicker, word, line, figure].filter(Boolean), { autoAlpha: 0 });
       enter(chapter, () => {
         const timeline = gsap.timeline({ defaults: { ease: EASE } });
-        timeline
-          .fromTo(kicker, { "--rule": 0 }, { "--rule": 1, autoAlpha: 1, duration: 1, ease: "power2.inOut" }, 0)
-          .set(word, { autoAlpha: 1 }, 0.05);
-        if (Scramble) {
-          timeline.to(kicker, { scrambleText: { text: "{original}", chars: "upperCase", speed: 0.5, tweenLength: false }, duration: 0.8, ease: "none" }, 0.1);
+        timeline.set(word, { autoAlpha: 1 }, 0.05);
+        if (kicker) timeline.to(kicker, { autoAlpha: 1, duration: 0.4, ease: "power1.out" }, 0);
+        if (kicker && Scramble) {
+          timeline.to(kicker, { scrambleText: { text: "{original}", chars: "lowerCase", speed: 0.5, tweenLength: false }, duration: 0.7, ease: "none" }, 0.05);
         }
         if (letters) {
           timeline.from(letters, {
@@ -856,6 +991,173 @@
     read();
   }
 
+  // The top edge of each colour chapter, as it comes up the screen. Each outline is a small chart of its chapter:
+  // a jump on day one, a slide through the year, a flat crowd with a few towers.
+  const EDGES = {
+    blue: "M0 100 L0 88 L90 86 L150 10 L215 44 L330 58 L520 66 L760 73 L1000 78 L1000 100 Z",
+    red: "M0 100 L0 12 L140 20 L300 40 L470 58 L660 74 L840 86 L1000 95 L1000 100 Z",
+    yellow: "M0 100 L0 90 L170 90 L196 28 L222 90 L500 90 L530 4 L560 90 L790 90 L808 54 L826 90 L1000 90 L1000 100 Z",
+  };
+
+  /** A colour chapter's top edge takes the outline of its story on the way up the screen and lies flat as it arrives. */
+  function edges() {
+    if (!MorphSVG) return;
+    all(".chapter-anchor").forEach((anchor) => {
+      // A held chapter sits inside a spacer that ScrollTrigger put around it.
+      const next = anchor.nextElementSibling;
+      const chapter = next && (next.matches(".chapter") ? next : next.querySelector(".chapter"));
+      const name = chapter && Object.keys(EDGES).find((key) => chapter.classList.contains(key));
+      if (!name) return;
+      // The flat edge has the same points as the outline, all on the baseline, so each point only moves up and down.
+      const flat = EDGES[name].replace(/([ML]\s*[\d.]+)\s+[\d.]+/g, "$1 100");
+      const outline = IPO.svg("path", { d: flat });
+      const edge = IPO.svg("svg", { class: "chapter-edge " + name, viewBox: "0 0 1000 100", preserveAspectRatio: "none", "aria-hidden": "true" }, outline);
+      anchor.append(edge);
+      tidy.push(() => edge.remove());
+      gsap.timeline({
+        defaults: { ease: "none" },
+        scrollTrigger: { trigger: anchor, start: "top bottom", end: "top 22%", scrub: 0.4 },
+      })
+        .to(outline, { morphSVG: { shape: EDGES[name], shapeIndex: 0 }, duration: 0.4, ease: "power2.out" })
+        .to(outline, { morphSVG: { shape: flat, shapeIndex: 0 }, duration: 0.6, ease: "power2.inOut" });
+    });
+  }
+
+  /** Exhibit 8's row of year cards. On a wide screen the block holds still and the scroll walks along the row.
+      On a phone the row scrolls sideways by hand. Either way a card's figures build as it comes into view. */
+  function walk() {
+    const block = document.getElementById("years");
+    const view = block && block.querySelector(".years-view");
+    const track = document.getElementById("years-track");
+    if (!view || !track || !track.children.length) return;
+    const cards = Array.from(track.children);
+    const mast = document.querySelector(".masthead");
+
+    const played = new WeakSet();
+    const cardIn = (card) => {
+      if (played.has(card) || !ctx) return;
+      played.add(card);
+      ctx.add(() => {
+        const share = card.querySelector(".year-share");
+        const strokes = all(".year-path path", card);
+        const notes = all(".year-path text", card);
+        const timeline = gsap.timeline({ defaults: { ease: EASE } });
+        if (share && /^\d/.test(share.textContent.trim())) timeline.add(count(share, { duration: 1.1 }), 0);
+        if (strokes.length && DrawSVG) timeline.from(strokes, { drawSVG: 0, duration: 1.3, ease: "power2.inOut" }, 0.05);
+        from(timeline, all(".year-path circle", card), { scale: 0, transformOrigin: "50% 50%", duration: 0.4, ease: "back.out(2.6)" }, 1.2);
+        from(timeline, notes, { autoAlpha: 0, duration: 0.4, ease: "power1.out" }, 1.25);
+      });
+    };
+    if ("IntersectionObserver" in window) {
+      const seen = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          seen.unobserve(entry.target);
+          cardIn(entry.target);
+        }
+      }, { threshold: 0.35 });
+      cards.forEach((card) => seen.observe(card));
+      tidy.push(() => seen.disconnect());
+    }
+
+    const sizes = gsap.matchMedia();
+    tidy.push(() => {
+      sizes.revert();
+      gsap.set(track, { clearProps: "all" }); // the row goes back to scrolling sideways by itself
+    });
+    let settled = false;
+    sizes.add("(min-width: 760px) and (min-height: 600px)", () => {
+      const far = () => Math.max(0, track.scrollWidth - view.clientWidth);
+      view.scrollLeft = 0;
+      block.classList.add("walk");
+      if (far() < 80) {
+        block.classList.remove("walk");
+        return undefined;
+      }
+      const slide = gsap.to(track, {
+        x: () => -far(),
+        ease: "none",
+        scrollTrigger: {
+          trigger: block,
+          start: () => "top " + (mast ? mast.offsetHeight : 0),
+          end: () => "+=" + far(),
+          pin: true,
+          scrub: 0.7,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+        },
+      });
+      // The year on each card drifts across it, a little slower than the card crosses the screen.
+      cards.forEach((card) => {
+        const year = card.querySelector(".year-num");
+        if (!year) return;
+        gsap.fromTo(year, { x: 46 }, {
+          x: -46,
+          ease: "none",
+          scrollTrigger: { trigger: card, containerAnimation: slide, start: "left right", end: "right left", scrub: true },
+        });
+      });
+      // A sideways swipe or a sideways wheel walks the row too.
+      const swipe = Observer ? Observer.create({
+        target: view,
+        type: "wheel,touch",
+        onChangeX: (self) => {
+          if (Math.abs(self.deltaX) <= Math.abs(self.deltaY)) return;
+          window.scrollBy({ top: self.event.type === "wheel" ? self.deltaX : -self.deltaX, behavior: "instant" });
+        },
+      }) : null;
+      if (settled) {
+        ScrollTrigger.sort();
+        ScrollTrigger.refresh();
+      }
+      return () => {
+        if (swipe) swipe.kill();
+        block.classList.remove("walk");
+      };
+    });
+    settled = true;
+  }
+
+  /** A marker rides the median line of exhibit 3 as the chart crosses the screen. Its label reads the
+      nearest day that was measured, so it never shows a value between two of them. */
+  function ride(host) {
+    if (!host || !MotionPath) return;
+    const old = riders.get(host);
+    if (old) old.kill();
+    riders.delete(host);
+    const line = host.querySelector("path.line.up");
+    const chart = host.querySelector("svg");
+    const median = IPO.summary.path && IPO.summary.path.median;
+    if (!line || !chart || !median) return;
+    const numbers = (line.getAttribute("d").match(/-?\d+(\.\d+)?/g) || []).map(Number);
+    const xs = numbers.filter((value, position) => position % 2 === 0);
+    const values = [1, ...median];
+    if (xs.length < 3 || xs.length > values.length) return;
+
+    const worth = IPO.svg("text", { class: "worth", y: -25, "text-anchor": "middle" });
+    const when = IPO.svg("text", { y: -11, "text-anchor": "middle" });
+    const rider = IPO.svg("g", { class: "rider", "aria-hidden": "true" }, IPO.svg("circle", { r: 6 }), worth, when);
+    chart.append(rider);
+    const read = () => {
+      const x = Number(gsap.getProperty(rider, "x"));
+      let nearest = 0;
+      for (let position = 1; position < xs.length; position++) if (Math.abs(xs[position] - x) < Math.abs(xs[nearest] - x)) nearest = position;
+      worth.textContent = IPO.format.worth(values[nearest]);
+      when.textContent = nearest === 0 ? "IPO price" : IPO.dayLabel(IPO.days[nearest - 1]).replace(" after listing", "");
+    };
+    const timeline = gsap.timeline({
+      defaults: { ease: "none" },
+      scrollTrigger: { trigger: host, start: "top 58%", end: "bottom 46%", scrub: 0.6 },
+      onUpdate: read,
+    });
+    timeline
+      .fromTo(rider, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.05 }, 0.02)
+      .to(rider, { motionPath: { path: line }, duration: 1 }, 0)
+      .to(rider, { autoAlpha: 0, duration: 0.05 }, 0.93);
+    read();
+    riders.set(host, timeline);
+  }
+
   /** The longest runs at the ceiling: each bar grows to its length, then its figures appear. */
   function streaks() {
     const host = document.getElementById("fig-streaks");
@@ -872,16 +1174,61 @@
       .fromTo(values, { x: -10 }, { autoAlpha: 1, x: 0, duration: 0.5, stagger: 0.06, clearProps: CLEAR }, 0.4));
   }
 
-  /** The wordmark in the footer slides into place as the page ends. */
+  /** The wordmark in the footer. Its letters drop in and bounce to rest. With a mouse, each one can be
+      picked up and thrown, and it springs back to its place. */
   function footer() {
     const word = document.querySelector(".footer-word");
-    if (!word) return;
-    gsap.from(word, {
-      xPercent: -3,
-      autoAlpha: 0,
-      ease: "none",
-      scrollTrigger: { trigger: word, start: "top bottom", end: "top 62%", scrub: 0.5 },
+    const base = word && word.closest("footer");
+    if (!base || !SplitText) return;
+    const split = SplitText.create(word, { type: "chars", aria: "none" });
+    const letters = split.chars;
+    let drags = [];
+    tidy.push(() => {
+      drags.forEach((drag) => drag.kill());
+      word.classList.remove("loose");
+      gsap.killTweensOf(letters);
+      split.revert();
     });
+    if (!letters.length) return;
+
+    // Letters can be picked up once they have landed. Before that they are not where they belong,
+    // and Draggable would hold each one to wherever it found it.
+    const loosen = () => {
+      if (drags.length || !ctx || !Draggable || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+      word.classList.add("loose");
+      const home = (letter) => gsap.to(letter, { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, duration: 1.1, ease: "elastic.out(1, 0.42)", overwrite: true });
+      drags = Draggable.create(letters, {
+        type: "x,y",
+        bounds: base,
+        inertia: Boolean(Inertia),
+        edgeResistance: 0.8,
+        throwResistance: 1400,
+        onPress() {
+          gsap.killTweensOf(this.target);
+          gsap.to(this.target, { rotation: gsap.utils.random(-16, 16), scaleX: 1, scaleY: 1, duration: 0.25 });
+        },
+        onRelease() {
+          if (!this.isThrowing) home(this.target);
+        },
+        onThrowComplete() {
+          home(this.target);
+        },
+      });
+    };
+
+    const waits = letters.map(() => gsap.utils.random(0, 0.45));
+    const wait = (position) => waits[position];
+    gsap.set(letters, { autoAlpha: 0 });
+    enter(word, () => {
+      const drop = { duration: 1.3, ease: CustomBounce ? "drop" : "bounce.out", stagger: wait };
+      const timeline = gsap.timeline({ onComplete: loosen });
+      timeline
+        .set(letters, { autoAlpha: 1 }, 0)
+        .from(letters, { y: () => -(word.offsetHeight * 1.5 + 80), rotation: () => gsap.utils.random(-24, 24), ...drop, clearProps: "transform" }, 0);
+      // Each letter flattens a little every time it lands.
+      if (CustomBounce) timeline.to(letters, { scaleX: 1.2, scaleY: 0.74, transformOrigin: "50% 100%", ...drop, ease: "drop-squash" }, 0);
+      return timeline;
+    }, "top 94%");
   }
 
   // ---------- Charts ----------
@@ -1051,6 +1398,7 @@
           const scene = scenes.get(host);
           if (scene) compose(scene);
           if (host.id === "fig-hero") layReplay();
+          if (host.id === "fig-fade") ride(host);
         } catch (error) {
           fail(error);
         }
@@ -1233,20 +1581,25 @@
     tape();
     progress();
     nav();
+    jumps();
     scrubber();
     tabs();
+    statement();
     scorecard();
     chapters();
+    edges();
     heads();
-    reveals();
     streaks();
+    walk();
     footer();
-    // A held chapter adds to the page's length. Work out every position in page order.
-    ScrollTrigger.sort();
     (early || []).forEach(arm);
     early = null;
+    ride(document.getElementById("fig-fade"));
+    tidy.push(() => all(".rider").forEach((rider) => rider.remove()));
+    // A held block adds to the page's length. Work out every position in page order.
+    ScrollTrigger.sort();
 
-    // The headline waits for its typeface, for a moment at most, so it never changes face mid-move.
+    // The cover and the headline wait for the typeface, for a moment at most, so neither changes face mid-move.
     let begun = false;
     const begin = () => {
       if (begun || !ctx) return;
@@ -1259,11 +1612,11 @@
         }
       });
     };
-    const faces = document.fonts && document.fonts.load
-      ? Promise.all([document.fonts.load("900 1em Archivo"), document.fonts.load("500 1em 'Martian Mono'")])
-      : Promise.resolve();
-    faces.then(begin, begin);
-    const latest = setTimeout(begin, 1200);
+    const opening = cover(begin);
+    const open = () => (opening ? opening.play() : begin());
+    const faces = document.fonts && document.fonts.load ? document.fonts.load("900 1em Archivo") : Promise.resolve();
+    faces.then(open, open);
+    const latest = setTimeout(open, 1200);
     tidy.push(() => clearTimeout(latest));
 
     // Positions are measured once. Measure again whenever the page changes height:
@@ -1301,8 +1654,10 @@
       root.classList.remove("motion");
       return false;
     }
-    gsap.registerPlugin(...[ScrollTrigger, SplitText, DrawSVG, Flip, Draggable, Inertia, Scramble, Physics, CustomEase, CustomWiggle].filter(Boolean));
+    gsap.registerPlugin(...[ScrollTrigger, SplitText, DrawSVG, Flip, Draggable, Inertia, Scramble, Physics, CustomEase, CustomWiggle,
+      CustomBounce, MotionPath, MorphSVG, ScrollTo, Observer].filter(Boolean));
     if (CustomWiggle) CustomWiggle.create("rattle", { wiggles: 7, type: "easeOut" });
+    if (CustomBounce) CustomBounce.create("drop", { strength: 0.55, squash: 2.5, squashID: "drop-squash" });
     gsap.defaults({ ease: EASE, duration: 0.8 });
     ScrollTrigger.config({ ignoreMobileResize: true });
 

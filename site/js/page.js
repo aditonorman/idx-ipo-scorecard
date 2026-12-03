@@ -468,6 +468,58 @@
     table.append(body);
   }
 
+  /** One card per year: how many IPOs, what they raised and where the crowd stood a year later.
+      The row scrolls sideways on its own. With motion on, the scroll walks through it. */
+  /** A year's median path, drawn large for its card: Rp 100 at the IPO price through the first year. */
+  function yearPath(values) {
+    const width = 320;
+    const height = 150;
+    const series = [1, ...(values || [])];
+    let end = series.length - 1;
+    while (end > 0 && series[end] == null) end -= 1;
+    if (end < 1) return null;
+    const shown = series.slice(0, end + 1);
+    const y = IPO.scale(Math.min(...shown), Math.max(...shown, 1.02), height - 12, 12);
+    const x = (position) => (position === 0 ? 2 : 10 + (IPO.days[position - 1] / 365) * (width - 68));
+    let d = "";
+    shown.forEach((value, position) => (d += (position ? "L" : "M") + x(position).toFixed(1) + "," + y(value).toFixed(1)));
+    const last = shown[end];
+    return IPO.svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Rp 100 in the median IPO of the year was worth ${worth(last)} at the end of the line.` },
+      IPO.svg("line", { class: "axis", x1: 0, x2: width - 56, y1: y(1), y2: y(1) }),
+      IPO.svg("path", { class: "trace", d }),
+      IPO.svg("circle", { cx: x(end), cy: y(last), r: 3.6 }),
+      IPO.svg("text", { x: x(end) + 9, y: y(last) + 4.5, text: worth(last) }));
+  }
+
+  function years() {
+    const track = $("years-track");
+    if (!track) return;
+    fill("years_word", word(coverage.by_year.length, true));
+    for (const year of coverage.by_year) {
+      const group = summary.groups.year.find((item) => item.key === year.year);
+      const stats = group ? group.stats : null;
+      const full = stats && stats.year_1.n ? stats.year_1 : null;
+      const ranked = ipos.filter((ipo) => ipo.year === year.year && ipo.year_1 != null).sort((a, b) => b.year_1 - a.year_1);
+      const pick = (label, ipo) => el("button", { class: "year-pick", type: "button", onclick: () => openPanel(ipo.ticker) },
+        el("span", { text: label }), el("b", { text: ipo.ticker }), el("span", { class: IPO.sideOf(ipo.year_1), text: pct(ipo.year_1) }));
+      const side = full ? (full.share_up >= 0.5 ? "up" : "down") : "early";
+      track.append(el("li", { class: "year-card " + side },
+        el("p", { class: "year-num led", text: String(year.year) }),
+        el("div", { class: "year-main" },
+          full
+            ? [el("p", { class: "year-share led", text: share(full.share_up) }),
+              el("p", { class: "year-line", text: `of ${count(full.n)} IPOs were above the IPO price a year later. The median one was ${upDown(full.median)}.` })]
+            : [el("p", { class: "year-share led", text: "Too early" }),
+              el("p", { class: "year-line", text: "No IPO of this year has traded for a full year yet." })],
+          group && group.path ? el("p", { class: "year-path" }, yearPath(group.path.median),
+            el("span", { text: "The median IPO of the year: Rp 100 at the IPO price, through its first year." })) : null),
+        el("div", { class: "year-facts" },
+          el("p", null, el("b", { text: count(year.listed) }), " IPOs cleared by OJK"),
+          el("p", null, el("b", { text: money(year.raised_idr_bn) }), " raised"),
+          ranked.length > 1 ? el("p", { class: "year-picks" }, pick("Best", ranked[0]), pick("Worst", ranked[ranked.length - 1])) : null)));
+    }
+  }
+
   // ---------- Tables of IPOs ----------
 
   const COLUMNS = {
@@ -852,6 +904,7 @@
   part("skew", skew);
   part("sizes", sizes);
   part("vintages", vintages);
+  part("years", years);
   part("largest", largest);
   part("explorer", explorer);
   part("method", method);

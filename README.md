@@ -41,39 +41,51 @@ One thing the data showed that I did not expect: 21 IPOs sat at exactly Rp 50 a 
 - Nine exhibits in three chapters: the pop, the fade and the few. Each exhibit has a heading that states the finding, a chart, and the same numbers as a table.
 - The top of the page replays the first year of every IPO as one line each, then draws the typical IPO over them. A handle under the chart lets you drag the year back and forth.
 - Each chapter opens with a strip of one dot per IPO, in the order they listed.
+- The finding in four sentences, right under the opening chart, set large.
 - Exhibit 1 draws one dot per IPO and steps through the first year, so you can watch the crowd move from the right of the IPO price to the left.
+- Exhibit 8 gives each year its own card: the share of its IPOs still above the IPO price a year later, the median path, the best and the worst.
 - Exhibit 9 sizes every IPO by the money it raised and colours it by what became of that money.
 - Every IPO opens a record with its price path, its returns and the checks it passed. Each record has its own address, for example `#ipo-BREN`.
 - A table of all 235 IPOs with search, filters and sorting.
 - Light and dark themes, phone layout, keyboard access.
 - Colour carries one meaning everywhere: blue is above the IPO price, red is below. Both palettes were checked for colour-blind separation.
 - No framework and no build step. Four plain scripts, one stylesheet and one data file. The charts are drawn by hand as SVG. The only library is GSAP, and it only handles motion.
+- One typeface, Archivo, at different widths and weights. Labels are sentence case. There are no decorative dashes, grids, glows or blurred panels.
 
 ![Exhibit 9: where the money went, and what became of it](docs/money.jpg)
 
 ## Motion
 
-The page moves with [GSAP](https://gsap.com) 3.15.1 and ten of its plugins: ScrollTrigger, SplitText, DrawSVG, Flip, Draggable, Inertia, ScrambleText, Physics2D, CustomEase and CustomWiggle. All of it lives in one file, `site/js/motion.js`. The charts know nothing about it.
+The page moves with [GSAP](https://gsap.com) 3.15.1 and fifteen of its plugins: ScrollTrigger, SplitText, DrawSVG, MorphSVG, MotionPath, Flip, Draggable, Inertia, Observer, ScrollTo, ScrambleText, Physics2D, CustomEase, CustomWiggle and CustomBounce. All of it lives in one file, `site/js/motion.js`. The charts know nothing about it.
 
-![The three chapter scenes and the replay handle](docs/scenes.jpg)
+![The first seconds: the count of IPOs, the cover lifting, the headline, the first year replayed](docs/intro.jpg)
 
 What it does:
 
+- **The cover.** The page opens on a count from 0 to 235 with one dot per IPO, lit in listing order in the colour of its first day. A second count keeps the number that closed above the IPO price. It lifts after a second and a half, or at once on a key, a press or a scroll. It shows once a visit, and never when the page opens part of the way down.
 - **The opening.** The headline rises line by line. "Pop" overshoots and throws off a burst of dots, and "fade" thins out. Then the chart replays the first year from left to right and draws the median, while its label counts down from Rp 121 to Rp 86.
 - **A replay you can hold.** A handle under the opening chart drags the year back and forth, and it coasts when you throw it. Every line stops at the day under the handle. A label reads that day's share of IPOs above their IPO price. Arrow keys, Home and End move it too, and Enter plays the year through.
+- **The statement.** The four sentences hold the screen. Their words are dim until the scroll reaches them. The figures are the true ones the whole way, only dimmer.
 - **Three scenes that hold the screen.** Each chapter opens with one dot per IPO. The page holds still while the scroll moves the dots: from the IPO price to the first close, from the first close to a year later, then onto a scale tall enough for the best IPO. A label counts along with the wave, so the picture is true wherever you stop. The letters join in. The O in "pop" jumps as the wave passes, and "fade" thins out and sinks.
+- **Chapter edges that draw their story.** As a colour chapter comes up the screen, its top edge morphs into a small outline of what the chapter says: a jump on day one, a slide through the year, a flat crowd with three towers. It lies flat as the chapter arrives.
+- **The years walk.** Exhibit 8 holds still and the scroll walks sideways through one card per year. Each card's share counts up and its median path draws as the card arrives. A sideways swipe or wheel walks the row too. On a phone the row scrolls by hand.
+- **A marker that rides the line.** In Exhibit 3 a marker travels the median path as the chart crosses the screen. Its label reads the nearest day that was measured, never a value between two of them.
 - **Each chart builds in the order its finding reads.** Dots arrive from the worst first day to the best. Lines draw from the listing day. Bars grow from zero. Bubbles travel out from the IPO price line.
 - **The scroll story.** In Exhibit 1 the share above the IPO price rolls from one number to the next as the dots move.
-- **Small things.** A reading bar. A marker in the menu that follows the section you are in. A marker that glides between tabs. Table rows that travel to their new places after a sort. Labels that scramble into place. The record panel sliding in. A ticker tape that speeds up with the scroll and has a pause button.
+- **A footer you can play with.** The letters of the wordmark drop in and bounce to rest. With a mouse each one can be picked up and thrown, and it springs back.
+- **Small things.** A reading bar. A marker in the menu that follows the section you are in. Menu links that travel to their section. A marker that glides between tabs. Table rows that travel to their new places after a sort. The record panel sliding in. A ticker tape that speeds up with the scroll, can be pulled by hand and has a pause button.
 
-![The first three seconds: the headline rises, the first year replays, the median is drawn](docs/intro.jpg)
+![The three chapter scenes and the replay handle](docs/scenes.jpg)
+
+![The statement part way through, and the years walk](docs/walk.jpg)
 
 The rules it keeps:
 
 - Motion is an extra. The numbers and charts are complete without it. If GSAP or the motion script fails to load, the page shows everything at once. A test checks that no style can hide content unless motion is on.
 - Each plugin is optional. If one fails to load, its effect is skipped and the rest still runs.
 - Readers who ask their device for less motion get the finished page with no animation and no held scenes. Turning that setting on while the page is open restores everything on the spot.
-- Entrances play once, and nothing replays when a chart redraws at a new width. Only the chapter scenes run both ways, because they follow the scroll.
+- Entrances play once, and nothing replays when a chart redraws at a new width. Only the pieces tied to the scroll run both ways.
+- No block fades or slides in just for arriving. A chart builds its own marks, a heading rises out of a mask, and that is all.
 - A number on screen is never false part way through a scene. The big figures stay put and the moving label counts only what has arrived.
 - A held chapter is never a link target. Menu links point at marks placed before each chapter, so a link always lands at the start of its scene.
 - The replay handle is a real slider, so it works from the keyboard and reads out its position.
@@ -83,7 +95,7 @@ The rules it keeps:
 - Entrances use transforms, opacity, clip paths and SVG attributes, so the text around them never shifts.
 - GSAP is served from this site at a pinned version. No script is loaded from another site.
 
-GSAP is free to use under GreenSock's [standard license](https://gsap.com/standard-license). The eleven files in `site/vendor/gsap/` are the unmodified release.
+GSAP is free to use under GreenSock's [standard license](https://gsap.com/standard-license). The sixteen files in `site/vendor/gsap/` are the unmodified release.
 
 ## How it works
 
@@ -145,7 +157,7 @@ Check one company on its own:
 
 ## Tests
 
-180 tests. None of them talks to Yahoo.
+188 tests. None of them talks to Yahoo.
 
 | File | What it covers |
 | --- | --- |
@@ -155,7 +167,7 @@ Check one company on its own:
 | `tests/test_build.py` | IPO prices, ticker checks, the rows written for the page |
 | `tests/test_data.py` | The published data: OJK totals, one ticker per company, rows that agree with each other, seven debuts anyone can verify |
 | `tests/test_claims.py` | The page's hand-written headings. If new prices make one false, the test fails |
-| `tests/test_motion.py` | Motion stays an extra: GSAP is the pinned copy served by the site, scripts load in order, every plugin shipped is used, nothing is hidden unless motion is on, reduced motion is respected, menu links avoid held chapters, the replay handle is a slider, the ticker can be paused |
+| `tests/test_motion.py` | Motion stays an extra: GSAP is the pinned copy served by the site, scripts load in order, every plugin shipped is used, nothing is hidden unless motion is on, reduced motion is respected, menu links avoid held chapters, the replay handle is a slider, the ticker can be paused, the cover can be skipped, the statement and the year cards are plain markup, labels stay plain |
 
 ## Keeping it fresh
 

@@ -13,7 +13,6 @@
 :root {
   --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
   --font-text: "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Martian Mono", ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
 
   --blue-block: #1c62d6;
   --red-block: #d42f33;
@@ -140,8 +139,12 @@
   box-sizing: border-box;
 }
 
-html {
+/* With motion on, links to places on the page are carried there by the motion script instead. */
+html:not(.motion) {
   scroll-behavior: smooth;
+}
+
+html {
   scroll-padding-top: calc(var(--mast) + 12px);
   -webkit-text-size-adjust: 100%;
 }
@@ -219,7 +222,7 @@ strong {
   padding: 10px 14px;
   background: var(--yellow);
   color: var(--night);
-  font: 600 0.8rem var(--font-mono);
+  font: 600 0.94rem var(--font-text);
   border-radius: 4px;
 }
 
@@ -243,16 +246,13 @@ strong {
   color: var(--ink-3);
 }
 
-/* Labels: small, mono, upper case. */
+/* Labels: small and plain. Sentence case, the text face, no tracking. */
 .eyebrow,
 .figure-title,
 .chapter-kicker,
 .stamp,
 .tag {
-  font: 500 0.68rem/1.4 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 600 0.8rem/1.4 var(--font-text);
 }
 
 /* The large numerals. */
@@ -289,9 +289,7 @@ strong {
   top: 0;
   z-index: 40;
   height: var(--mast);
-  background: rgba(11, 14, 20, 0.82);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
+  background: var(--night);
   border-bottom: 1px solid var(--rule);
   color: var(--ink);
 }
@@ -347,12 +345,9 @@ strong {
 
 .masthead nav a {
   padding: 7px 11px;
-  border-radius: 999px;
+  border-radius: 4px;
   text-decoration: none;
-  font: 500 0.66rem/1 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 0.78rem/1 var(--font-text);
   color: var(--ink-2);
   transition: background 0.2s, color 0.2s;
 }
@@ -445,6 +440,7 @@ strong {
   display: flex;
   align-items: center;
   overflow: hidden;
+  touch-action: pan-y;
 }
 
 .tape-run {
@@ -473,9 +469,7 @@ strong {
   padding: 0;
   border: 0;
   background: none;
-  font: 400 0.66rem/1 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.04em;
+  font: 600 0.78rem/1 var(--font-text);
   color: var(--ink-2);
 }
 
@@ -524,16 +518,6 @@ strong {
   overflow: hidden;
 }
 
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 72px 72px;
-  -webkit-mask-image: linear-gradient(#000, transparent 62%);
-  mask-image: linear-gradient(#000, transparent 62%);
-  pointer-events: none;
-}
 
 .hero > * {
   position: relative;
@@ -542,8 +526,8 @@ strong {
 .eyebrow {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
+  align-items: baseline;
+  gap: 2px 10px;
   color: var(--ink-3);
 }
 
@@ -552,19 +536,7 @@ strong {
   font-weight: 600;
 }
 
-.eyebrow i {
-  font-style: normal;
-}
 
-.eyebrow > span::before {
-  content: "";
-  display: inline-block;
-  width: 28px;
-  height: 1px;
-  margin-right: 14px;
-  vertical-align: middle;
-  background: var(--rule-2);
-}
 
 /* The headline also yields to the height of the screen, so the chart starts above the fold. */
 h1 {
@@ -623,44 +595,19 @@ h1 .fade i:nth-child(4) {
   transform: translateY(0.135em);
 }
 
-.hero-row {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 24px 48px;
-  align-items: end;
-}
-
 .standfirst {
-  max-width: 46ch;
+  max-width: 52ch;
   font: 400 clamp(1.1rem, 1.75vw, 1.5rem) / 1.32 var(--font-text);
   color: var(--ink-2);
 }
 
 .standfirst b {
   color: var(--ink);
-}
-
-.hero-facts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 14px 40px;
-}
-
-.hero-facts dt {
-  font: 500 0.62rem/1.4 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-.hero-facts dd {
-  margin-top: 2px;
-  font: 800 clamp(1.3rem, 2.2vw, 1.9rem) / 1.1 var(--font-display);
-  font-stretch: 75%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
 
 .hero-figure {
   position: relative;
@@ -732,9 +679,7 @@ h1 .fade i:nth-child(4) {
   padding: 4px 8px 4px;
   border-radius: 3px;
   background: var(--yellow);
-  font: 500 10px/1.1 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 12px/1.1 var(--font-text);
   white-space: nowrap;
   transform: translateX(-50%);
 }
@@ -844,14 +789,55 @@ h1 .fade i:nth-child(4) {
   align-items: center;
   padding-top: 14px;
   padding-bottom: 26px;
-  font: 400 0.7rem/1.5 var(--font-mono);
-  font-stretch: 87.5%;
+  font: 600 0.83rem/1.5 var(--font-text);
   color: var(--ink-3);
 }
 
 .hero-figure figcaption .grow {
   flex: 1 1 360px;
   text-align: right;
+}
+
+/* ---------- The statement ---------- */
+
+.statement {
+  padding: clamp(64px, 13vh, 150px) 0 clamp(40px, 8vh, 90px);
+}
+.statement-text {
+  font: 800 clamp(2rem, 5.6vw, 5.4rem) / 1.02 var(--font-display);
+  font-size: clamp(2rem, min(5.6vw, 9.2vh), 5.4rem);
+  font-stretch: 75%;
+  letter-spacing: -0.012em;
+}
+.s-line {
+  display: block;
+  text-wrap: balance;
+}
+.s-line + .s-line {
+  margin-top: 0.34em;
+}
+.statement-text b {
+  font-weight: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.statement-text em {
+  font-style: normal;
+}
+.statement-text .up {
+  color: var(--up);
+}
+.statement-text .down {
+  color: var(--down);
+}
+/* With motion on the statement holds the screen, and the scroll fills it in word by word. */
+.statement.staged {
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - var(--mast));
+  padding: 24px 0;
+}
+.statement.staged > .wrap {
+  flex: 1;
 }
 
 /* ---------- Scoreboard ---------- */
@@ -899,10 +885,7 @@ h1 .fade i:nth-child(4) {
 .board thead th {
   padding-top: 0;
   padding-bottom: 10px;
-  font: 500 0.6rem/1.3 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 600 0.71rem/1.3 var(--font-text);
   color: var(--ink-3);
   border-bottom-color: var(--rule-2);
 }
@@ -923,7 +906,7 @@ h1 .fade i:nth-child(4) {
 }
 
 .board tbody td {
-  font: 500 0.82rem/1 var(--font-mono);
+  font: 500 0.97rem/1 var(--font-text);
   font-stretch: 80%;
 }
 
@@ -989,23 +972,9 @@ h1 .fade i:nth-child(4) {
 }
 
 .chapter-kicker {
-  --rule: 1;
-  display: flex;
-  align-items: center;
-  gap: 14px;
   opacity: 0.85;
 }
 
-/* The motion script draws the rule by running --rule from 0 to 1. */
-.chapter-kicker::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.4;
-  transform: scaleX(var(--rule));
-  transform-origin: 0 50%;
-}
 
 .chapter-word {
   margin: 0.04em 0 0 -0.035em;
@@ -1071,9 +1040,7 @@ h1 .fade i:nth-child(4) {
   border-radius: 3px;
   background: var(--yellow);
   color: var(--night);
-  font: 700 10px/1.1 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 700 12px/1.1 var(--font-text);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -1116,9 +1083,7 @@ h1 .fade i:nth-child(4) {
 
 .crowd text {
   fill: currentColor;
-  font: 500 10px/1 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 12px/1 var(--font-text);
 }
 
 .crowd .guide text,
@@ -1137,9 +1102,7 @@ h1 .fade i:nth-child(4) {
   gap: 6px 20px;
   align-items: center;
   padding-top: 12px;
-  font: 500 0.68rem/1.4 var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: 600 0.8rem/1.4 var(--font-text);
   opacity: 0.85;
 }
 
@@ -1260,10 +1223,7 @@ h1 .fade i:nth-child(4) {
 
 .how {
   margin-top: 14px;
-  padding-left: 12px;
-  border-left: 2px solid var(--accent);
-  font: 400 0.7rem/1.6 var(--font-mono);
-  font-stretch: 87.5%;
+  font: 600 0.83rem/1.6 var(--font-text);
   color: var(--ink-3);
 }
 
@@ -1292,22 +1252,18 @@ h1 .fade i:nth-child(4) {
   gap: 10px 14px;
 }
 
+/* Tabs: plain words on a rule. The chosen one is underlined. */
 .segmented {
   display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--rule-2);
-  border-radius: 999px;
+  border-bottom: 1px solid var(--rule-2);
 }
 
 .segmented button {
-  padding: 8px 13px;
+  padding: 10px 12px 11px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 0;
   background: none;
-  font: 500 0.66rem/1 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 0.78rem/1 var(--font-text);
   color: var(--ink-2);
   white-space: nowrap;
   transition: background 0.25s, color 0.25s;
@@ -1318,9 +1274,8 @@ h1 .fade i:nth-child(4) {
 }
 
 .segmented button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--accent);
 }
 
 .segmented .short {
@@ -1338,7 +1293,7 @@ h1 .fade i:nth-child(4) {
 }
 
 .segmented.glides button[aria-pressed="true"] {
-  background: none;
+  box-shadow: none;
 }
 
 .seg-glide {
@@ -1347,8 +1302,7 @@ h1 .fade i:nth-child(4) {
   top: 0;
   width: 40px;
   height: 20px;
-  border-radius: 999px;
-  background: var(--accent);
+  border-bottom: 3px solid var(--accent);
   pointer-events: none;
 }
 
@@ -1356,19 +1310,17 @@ h1 .fade i:nth-child(4) {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 5px 14px 5px 5px;
-  border: 1px solid var(--rule-2);
-  border-radius: 999px;
+  padding: 0;
+  border: 0;
   background: none;
-  font: 500 0.66rem/1 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 0.78rem/1 var(--font-text);
   transition: border-color 0.2s;
 }
 
-.play:hover {
-  border-color: var(--accent);
+.play:hover span {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.25em;
 }
 
 .play svg {
@@ -1405,8 +1357,7 @@ h1 .fade i:nth-child(4) {
   flex-wrap: wrap;
   gap: 4px 22px;
   margin-top: 14px;
-  font: 400 0.68rem/1.5 var(--font-mono);
-  font-stretch: 87.5%;
+  font: 600 0.8rem/1.5 var(--font-text);
   color: var(--ink-3);
 }
 
@@ -1464,10 +1415,7 @@ h1 .fade i:nth-child(4) {
 }
 
 .step-when {
-  font: 500 0.68rem/1.4 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 600 0.8rem/1.4 var(--font-text);
   color: var(--accent);
 }
 
@@ -1522,8 +1470,7 @@ h1 .fade i:nth-child(4) {
 .source {
   margin-top: 12px;
   max-width: 92ch;
-  font: 400 0.68rem/1.6 var(--font-mono);
-  font-stretch: 87.5%;
+  font: 600 0.8rem/1.6 var(--font-text);
   color: var(--ink-3);
 }
 
@@ -1538,8 +1485,7 @@ h1 .fade i:nth-child(4) {
   flex-wrap: wrap;
   gap: 6px 20px;
   margin: 8px 0 12px;
-  font: 400 0.68rem/1.5 var(--font-mono);
-  font-stretch: 87.5%;
+  font: 600 0.8rem/1.5 var(--font-text);
   color: var(--ink-2);
 }
 
@@ -1644,16 +1590,11 @@ details.numbers {
 details.numbers summary {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 14px;
-  border: 1px solid var(--rule-2);
-  border-radius: 999px;
+  gap: 8px;
+  padding: 6px 0;
   list-style: none;
   cursor: pointer;
-  font: 500 0.66rem/1 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 0.78rem/1 var(--font-text);
   transition: border-color 0.2s, background 0.2s;
 }
 
@@ -1669,11 +1610,13 @@ details.numbers summary::before {
 }
 
 details.numbers[open] summary::before {
-  content: "\2212";
+  content: "\00d7";
 }
 
 details.numbers summary:hover {
-  border-color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.25em;
 }
 
 details.numbers .table-scroll {
@@ -1687,9 +1630,8 @@ details.numbers .table-scroll {
 /* ---------- Chart marks (inside any svg) ---------- */
 
 svg text {
-  font: 400 10.5px var(--font-mono);
+  font: 600 13px var(--font-text);
   font-stretch: 78%;
-  letter-spacing: 0.01em;
   fill: var(--ink-3);
 }
 
@@ -1912,7 +1854,7 @@ svg:has(.cell:hover) .cell:not(:hover) rect {
 .seg b {
   display: block;
   height: 1.5em;
-  font: 600 0.72rem/1.5 var(--font-mono);
+  font: 600 0.85rem/1.5 var(--font-text);
   font-stretch: 80%;
   color: var(--ink);
 }
@@ -1951,7 +1893,7 @@ svg:has(.cell:hover) .cell:not(:hover) rect {
 }
 
 .bars .name small {
-  font: 400 0.6rem var(--font-mono);
+  font: 600 0.71rem var(--font-text);
   font-stretch: 80%;
   color: var(--ink-3);
 }
@@ -1989,7 +1931,7 @@ button.link:hover {
 }
 
 .bars .value {
-  font: 600 0.72rem/1 var(--font-mono);
+  font: 600 0.85rem/1 var(--font-text);
   font-stretch: 80%;
   white-space: nowrap;
 }
@@ -2001,6 +1943,181 @@ button.link:hover {
   color: var(--ink-3);
 }
 
+/* ---------- Exhibit 8: the years ---------- */
+
+.years {
+  --edge: max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter)));
+  margin: clamp(26px, 4vw, 52px) 0 clamp(34px, 5vw, 72px);
+}
+.years .figure-title {
+  margin-bottom: 14px;
+}
+/* On its own the row scrolls sideways and snaps to each card. */
+.years-view {
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.years-track {
+  display: flex;
+  gap: clamp(10px, 1.4vw, 20px);
+  width: max-content;
+  margin: 0;
+  padding: 0 var(--edge) 12px;
+  list-style: none;
+}
+.year-card {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: min(84vw, 720px);
+  min-height: clamp(380px, 56vh, 500px);
+  padding: clamp(18px, 2.2vw, 30px);
+  overflow: hidden;
+  background: var(--bg-3);
+  color: var(--ink);
+  scroll-snap-align: center;
+}
+.year-card.up {
+  background: var(--blue-block);
+  color: #fff;
+}
+.year-card.down {
+  background: var(--red-block);
+  color: #fff;
+}
+.year-num {
+  font-size: clamp(4.6rem, 10vw, 8.6rem);
+  line-height: 0.8;
+}
+.year-main {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px clamp(14px, 2vw, 26px);
+  align-items: center;
+}
+.year-share {
+  font-size: clamp(3rem, 6vw, 5rem);
+  line-height: 0.9;
+}
+.year-card.early .year-share {
+  font-size: clamp(2rem, 3.6vw, 3rem);
+}
+.year-line {
+  max-width: 30ch;
+  font: 600 clamp(0.95rem, 1.25vw, 1.12rem) / 1.3 var(--font-text);
+}
+/* The median path of the year's IPOs, in the card's own ink. */
+.year-path {
+  position: absolute;
+  right: clamp(18px, 2.2vw, 30px);
+  top: clamp(20px, 2.6vw, 34px);
+  width: 50%;
+}
+.year-path svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.year-path .trace {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.year-path .axis {
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.75;
+}
+.year-path circle {
+  fill: currentColor;
+}
+.year-path text {
+  fill: currentColor;
+  font: 700 13px/1 var(--font-text);
+  font-variant-numeric: tabular-nums;
+}
+.year-path span {
+  display: block;
+  max-width: 34ch;
+  margin-top: 10px;
+  font: 400 0.8rem/1.35 var(--font-text);
+  opacity: 0.85;
+}
+.year-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  align-items: baseline;
+  padding-top: 14px;
+  border-top: 1px solid currentColor;
+  font: 400 0.92rem/1.4 var(--font-text);
+}
+.year-facts b {
+  font-variant-numeric: tabular-nums;
+}
+.year-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-left: auto;
+}
+.year-pick {
+  display: inline-flex;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+.year-pick b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+.year-pick .up,
+.year-pick .down {
+  color: inherit;
+}
+/* With motion on, the block holds the screen and the scroll walks along the row. */
+.years.walk {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100svh - var(--mast));
+  margin: 0;
+  padding: 16px 0 26px;
+}
+.years.walk .years-view {
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.years.walk .years-track {
+  padding-bottom: 0;
+  will-change: transform;
+}
+.years.walk .year-card {
+  min-height: 0;
+  height: clamp(400px, 70svh, 660px);
+}
+.years.walk .year-num {
+  font-size: clamp(5rem, min(11vw, 23svh), 12rem);
+}
+.years.walk .year-share {
+  font-size: clamp(3.2rem, min(7vw, 15svh), 7rem);
+}
+.years.walk .year-line {
+  max-width: 32ch;
+  font-size: clamp(1rem, 1.45vw, 1.3rem);
+}
+
 /* ---------- Tables ---------- */
 
 table {
@@ -2009,7 +2126,7 @@ table {
 
 .plain {
   width: 100%;
-  font: 400 0.74rem/1.35 var(--font-mono);
+  font: 400 0.87rem/1.35 var(--font-text);
   font-stretch: 80%;
 }
 
@@ -2030,11 +2147,8 @@ table {
 
 .plain thead th {
   padding-top: 4px;
-  font-weight: 500;
-  font-size: 0.6rem;
-  font-stretch: 87.5%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
+  font-size: 0.76rem;
   color: var(--ink-3);
   border-bottom-color: var(--rule-2);
   white-space: normal;
@@ -2125,7 +2239,7 @@ td.spark svg {
 
 .ipo-table {
   width: 100%;
-  font: 400 0.74rem/1.3 var(--font-mono);
+  font: 400 0.87rem/1.3 var(--font-text);
   font-stretch: 80%;
 }
 
@@ -2147,11 +2261,8 @@ td.spark svg {
 .ipo-table thead th {
   padding-top: 12px;
   padding-bottom: 10px;
-  font-weight: 500;
-  font-size: 0.6rem;
-  font-stretch: 87.5%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
+  font-size: 0.76rem;
   color: var(--ink-3);
   border-bottom-color: var(--rule-2);
   background: var(--bg);
@@ -2196,12 +2307,11 @@ td.spark svg {
 
 .ipo-table tbody tr {
   cursor: pointer;
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: background 0.15s;
 }
 
 .ipo-table tbody tr:hover {
   background: var(--bg-2);
-  box-shadow: inset 4px 0 0 var(--accent);
 }
 
 .ipo-table td.who {
@@ -2231,10 +2341,7 @@ td.spark svg {
   padding: 2px 6px;
   border: 1px solid var(--rule-2);
   border-radius: 3px;
-  font: 500 0.56rem/1.2 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 0.66rem/1.2 var(--font-text);
   color: var(--ink-2);
   vertical-align: 2px;
 }
@@ -2247,10 +2354,7 @@ td.spark svg {
   align-items: center;
   gap: 12px 14px;
   margin-bottom: 8px;
-  font: 500 0.66rem/1 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 0.78rem/1 var(--font-text);
   color: var(--ink-3);
 }
 
@@ -2259,10 +2363,9 @@ td.spark svg {
   height: 38px;
   padding: 0 14px;
   border: 1px solid var(--rule-2);
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--bg-2);
-  font: 500 0.74rem var(--font-mono);
-  font-stretch: 87.5%;
+  font: 500 0.87rem var(--font-text);
   color: var(--ink);
 }
 
@@ -2304,10 +2407,9 @@ td.spark svg {
   height: 38px;
   padding: 0 13px;
   border: 1px solid var(--rule-2);
-  border-radius: 999px;
+  border-radius: 4px;
   background: none;
-  font: 500 0.7rem var(--font-mono);
-  font-stretch: 87.5%;
+  font: 600 0.83rem var(--font-text);
   color: var(--ink-2);
   transition: background 0.2s, color 0.2s, border-color 0.2s;
 }
@@ -2339,12 +2441,9 @@ td.spark svg {
   margin: 26px auto 0;
   padding: 13px 24px;
   border: 1px solid var(--ink);
-  border-radius: 999px;
+  border-radius: 4px;
   background: none;
-  font: 600 0.68rem/1 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 0.8rem/1 var(--font-text);
   transition: background 0.2s, color 0.2s;
 }
 
@@ -2386,10 +2485,7 @@ td.spark svg {
   padding-top: 12px;
   margin-bottom: 12px;
   border-top: 1px solid var(--rule-2);
-  font: 600 0.68rem/1.4 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 600 0.8rem/1.4 var(--font-text);
 }
 
 .method-grid ul {
@@ -2436,8 +2532,18 @@ footer .wrap {
   font-stretch: 62%;
   text-transform: uppercase;
   white-space: nowrap;
-  color: transparent;
-  -webkit-text-stroke: 1px var(--rule-2);
+  color: var(--ink);
+}
+.footer-word.loose {
+  pointer-events: auto;
+  user-select: none;
+}
+.footer-word.loose > div {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.footer-word.loose > div:active {
+  cursor: grabbing;
 }
 
 .footer-notes {
@@ -2476,9 +2582,7 @@ dialog {
 }
 
 dialog::backdrop {
-  background: rgba(4, 6, 10, 0.66);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background: rgba(4, 6, 10, 0.78);
 }
 
 dialog[open] {
@@ -2542,10 +2646,7 @@ html:has(dialog[open]) {
   margin-top: 8px;
   padding-bottom: 18px;
   border-bottom: 1px solid var(--rule-2);
-  font: 400 0.68rem/1.5 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font: 600 0.8rem/1.5 var(--font-text);
   color: var(--ink-3);
 }
 
@@ -2563,7 +2664,6 @@ html:has(dialog[open]) {
 .panel .flags {
   margin-top: 16px;
   padding: 10px 14px;
-  border-left: 3px solid var(--accent);
   background: var(--bg-2);
   font-size: 0.86rem;
   line-height: 1.5;
@@ -2578,10 +2678,7 @@ html:has(dialog[open]) {
   margin: 30px 0 10px;
   padding-top: 12px;
   border-top: 1px solid var(--rule);
-  font: 600 0.68rem/1.4 var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 600 0.8rem/1.4 var(--font-text);
 }
 
 .panel .figure {
@@ -2608,7 +2705,7 @@ html:has(dialog[open]) {
 }
 
 .facts dd {
-  font: 500 0.74rem/1.5 var(--font-mono);
+  font: 500 0.87rem/1.5 var(--font-text);
   font-stretch: 80%;
   text-align: right;
 }
@@ -2616,10 +2713,7 @@ html:has(dialog[open]) {
 .panel .out {
   display: inline-block;
   margin-top: 24px;
-  font: 500 0.68rem var(--font-mono);
-  font-stretch: 87.5%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 0.8rem var(--font-text);
   text-decoration-color: var(--accent);
 }
 
@@ -2634,11 +2728,10 @@ html:has(dialog[open]) {
   max-width: 280px;
   padding: 10px 12px;
   border: 1px solid rgba(242, 240, 234, 0.28);
-  border-radius: 8px;
+  border-radius: 2px;
   background: #05070b;
   color: #f2f0ea;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-  font: 400 0.68rem/1.5 var(--font-mono);
+  font: 600 0.8rem/1.5 var(--font-text);
   font-stretch: 80%;
   pointer-events: none;
   opacity: 0;
@@ -2682,6 +2775,121 @@ html:has(dialog[open]) {
   text-align: center;
 }
 
+/* ---------- Pieces the motion script adds ---------- */
+
+/* The cover: the count of IPOs, one dot each, before the page opens. Until the motion script
+   has started, the screen is already the colour of the cover it is about to show. */
+.motion:not(.motion-ready) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: var(--night);
+}
+.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+}
+.cover-sheet,
+.cover-face {
+  position: absolute;
+  inset: 0;
+}
+.cover-sheet {
+  background: var(--yellow);
+}
+.cover-face {
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--ink);
+}
+.cover-in {
+  width: min(86vw, 760px);
+}
+.cover-count {
+  font-size: clamp(5rem, 22vw, 15rem);
+  line-height: 0.82;
+}
+.cover-label {
+  margin-top: 12px;
+  font: 400 clamp(0.95rem, 1.5vw, 1.2rem) / 1.35 var(--font-text);
+  color: var(--ink-2);
+}
+.cover-label b {
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.cover-dots {
+  display: grid;
+  grid-template-columns: repeat(var(--per-row, 47), minmax(0, 1fr));
+  gap: 3px;
+  margin-top: clamp(18px, 3vh, 34px);
+}
+.cover-dots i {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--bg-3);
+}
+.cover-dots i.up {
+  background: var(--up);
+}
+.cover-dots i.down {
+  background: var(--down);
+}
+
+/* The top edge of a colour chapter takes the shape of its story for a moment, then lies flat. */
+.chapter-anchor {
+  position: relative;
+  z-index: 2;
+}
+.chapter-edge {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 100%;
+  height: clamp(36px, 6.4vw, 92px);
+  pointer-events: none;
+}
+.chapter-edge.blue {
+  fill: var(--blue-block);
+}
+.chapter-edge.red {
+  fill: var(--red-block);
+}
+.chapter-edge.yellow {
+  fill: var(--yellow);
+}
+
+/* The marker that rides the median line in exhibit 3. */
+.rider circle {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+.rider text {
+  fill: var(--ink-2);
+  font: 600 11.5px/1 var(--font-text);
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.rider text.worth {
+  fill: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A place a link travels to takes the focus without a ring of its own. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
 /* ---------- Coming into view ---------- */
 
 /* GSAP sets every start state itself (js/motion.js). These rules only cover the moment before
@@ -2711,13 +2919,8 @@ html:has(dialog[open]) {
     display: none;
   }
 
-  .hero-row,
   .board-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hero-facts {
-    justify-content: flex-start;
   }
 
   .ex-head h2,
@@ -2735,6 +2938,18 @@ html:has(dialog[open]) {
 }
 
 @media (max-width: 760px) {
+  /* On a phone the year's path sits in the card's flow, above the share. */
+  .year-card {
+    min-height: 0;
+  }
+  .year-path {
+    position: static;
+    grid-column: 1 / -1;
+    order: -1;
+    width: 100%;
+    margin-bottom: 14px;
+  }
+
   .hide-s {
     display: none;
   }
@@ -2827,7 +3042,7 @@ html:has(dialog[open]) {
 /* ---------- Less motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  html {
+  html:not(.motion) {
     scroll-behavior: auto;
   }
 

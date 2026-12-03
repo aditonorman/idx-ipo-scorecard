@@ -10,7 +10,8 @@
   }
 
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const MINUS = "−";
+  // A plain hyphen. The long minus sign reads as a dash at headline sizes.
+  const MINUS = "-";
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
     "October", "November", "December"];

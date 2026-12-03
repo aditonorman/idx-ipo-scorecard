@@ -8,12 +8,15 @@
 <meta property="og:title" content="IDX IPO Scorecard: first-day pop, first-year fade">
 <meta property="og:description" content="How Indonesian IPOs performed after listing, measured from the IPO price and against the Jakarta Composite Index.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://aditonorman.github.io/idx-ipo-scorecard/">
+<meta property="og:image" content="https://aditonorman.github.io/idx-ipo-scorecard/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0b0e14">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Martian+Mono:wdth,wght@75..112.5,300..700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <script>
   // Apply a saved light or dark choice before the page paints.
@@ -70,22 +73,14 @@
 
 <section class="hero band night" id="top">
   <div class="wrap">
-    <p class="eyebrow"><b>Indonesian IPOs</b><span><span data-fill="span_years"></span></span><span><span data-fill="measured"></span> listings measured</span></p>
     <h1 aria-label="First-day pop, first-year fade.">
       <span class="h1-line" aria-hidden="true"><span class="h1-in">First-day <span class="pop">pop</span><span class="tight">,</span></span></span>
       <span class="h1-line" aria-hidden="true"><span class="h1-in">first-year <span class="fade"><i>f</i><i>a</i><i>d</i><i>e</i></span><span class="tight">.</span></span></span>
     </h1>
-    <div class="hero-row">
-      <p class="standfirst">
-        <b data-fill="d1_up"></b> of <b data-fill="d1_n"></b> Indonesian IPOs closed their first day above the IPO price.
-        One year on, <b data-fill="y1_up"></b> of the <b data-fill="y1_n"></b> that have traded that long were still above it.
-      </p>
-      <dl class="hero-facts">
-        <div><dt>IPOs measured</dt><dd data-fill="measured"></dd></div>
-        <div><dt>Money they raised</dt><dd data-fill="raised_total"></dd></div>
-        <div><dt>Prices to</dt><dd data-fill="prices_to"></dd></div>
-      </dl>
-    </div>
+    <p class="standfirst">
+      What happened to every Indonesian IPO since 2021 once it started trading.
+      <b data-fill="measured"></b> IPOs that raised <b data-fill="raised_total"></b>, each measured from its IPO price.
+    </p>
   </div>
   <figure class="hero-figure">
     <div class="hero-chart" id="fig-hero"></div>
@@ -98,10 +93,21 @@
   </figure>
 </section>
 
+<section class="band night statement" id="statement" aria-labelledby="h-statement">
+  <div class="wrap">
+    <h2 id="h-statement" class="sr-only">The finding in four sentences</h2>
+    <p class="statement-text">
+      <span class="s-line"><b data-fill="d1_up"></b> of <b data-fill="d1_n"></b> Indonesian IPOs closed their first day <em class="up">above the IPO price</em>.</span>
+      <span class="s-line">A year on, <b data-fill="y1_up"></b> of <b data-fill="y1_n"></b> were <em class="up">still above it</em>.</span>
+      <span class="s-line">The average one-year return is <b data-fill="skew_mean"></b>. The median is <em class="down" data-fill="skew_median"></em>.</span>
+      <span class="s-line">Take out the ten best and the average is <b data-fill="skew_trim"></b>.</span>
+    </p>
+  </div>
+</section>
+
 <section class="band night scoreboard" id="scorecard" aria-labelledby="h-board">
   <div class="wrap board-grid" data-reveal>
     <div class="board-intro">
-      <p class="eyebrow"><b>The scorecard</b></p>
       <h2 id="h-board" class="h-small">How many IPOs stayed above their IPO price, from the first close to today</h2>
       <p class="board-note">
         <span class="key up"></span>above the IPO price
@@ -145,7 +151,7 @@
 <section class="exhibit band night" id="first-year" aria-labelledby="h-first-year">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>01</b><i>/ 09</i><span>One dot per IPO</span></p>
+      <p class="eyebrow"><b>Exhibit 1</b></p>
       <h2 id="h-first-year">On day one the crowd stands right of the IPO price. A year on it has moved left.</h2>
       <div class="ex-text">
         <p class="lede">Follow the crowd through its first year. The two tall towers on day one are the exchange's price ceilings, where the largest group of IPOs stopped. Watch what happens to them.</p>
@@ -179,7 +185,7 @@
 <section class="exhibit band night" id="ceiling" aria-labelledby="h-ceiling">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>02</b><i>/ 09</i><span>Price limits</span></p>
+      <p class="eyebrow"><b>Exhibit 2</b></p>
       <h2 id="h-ceiling">Most first days end pinned at a price limit</h2>
       <div class="ex-text">
         <p class="lede"><b data-fill="at_ceiling"></b> of <b data-fill="d1_n"></b> IPOs closed day one at the highest price the exchange allows.
@@ -243,7 +249,7 @@
 <section class="exhibit band paper" id="fade" aria-labelledby="h-fade">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>03</b><i>/ 09</i><span>The typical path</span></p>
+      <p class="eyebrow"><b>Exhibit 3</b></p>
       <h2 id="h-fade">The typical IPO hands back its first-day gain <span data-fill="cross_phrase"></span></h2>
       <div class="ex-text">
         <p class="lede">Rp 100 put into the median IPO at the IPO price was worth <b data-fill="path_first"></b> at the first close
@@ -271,7 +277,7 @@
 <section class="exhibit band paper" id="flip" aria-labelledby="h-flip">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>04</b><i>/ 09</i><span>Who kept the gain</span></p>
+      <p class="eyebrow"><b>Exhibit 4</b></p>
       <h2 id="h-flip">The gain went to those who held shares before the first trade</h2>
       <div class="ex-text">
         <p class="lede">Buy at the first day's close instead of the IPO price and the typical result a year later is <b data-fill="fc_y1_median"></b>.
@@ -299,7 +305,7 @@
 <section class="exhibit band paper" id="debuts" aria-labelledby="h-debuts">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>05</b><i>/ 09</i><span>Weak debuts</span></p>
+      <p class="eyebrow"><b>Exhibit 5</b></p>
       <h2 id="h-debuts">A weak first day was usually not the bottom</h2>
       <div class="ex-text">
         <p class="lede"><b data-fill="cold_lower"></b> of the <b data-fill="cold_n"></b> IPOs that closed flat or lower on day one were lower still a year later.
@@ -336,12 +342,11 @@
 <section class="exhibit band night" id="skew" aria-labelledby="h-skew">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>06</b><i>/ 09</i><span>The average</span></p>
+      <p class="eyebrow"><b>Exhibit 6</b></p>
       <h2 id="h-skew">A few giants carry the average</h2>
       <div class="ex-text">
-        <p class="lede">The average one-year return is <b data-fill="skew_mean"></b>. The median is <b data-fill="skew_median"></b>.
-        Take out the ten best and the average falls to <b data-fill="skew_trim"></b>.
-        <b data-fill="skew_doubled"></b> IPOs at least doubled. <b data-fill="skew_halved"></b> lost half or more.</p>
+        <p class="lede"><b data-fill="skew_doubled"></b> IPOs at least doubled in their first year. <b data-fill="skew_halved"></b> lost half or more.
+        The few at the far right are large enough to pull the average to <b data-fill="skew_mean"></b> while the median sits at <b data-fill="skew_median"></b>.</p>
         <p class="how">One bar per IPO, sorted from the worst one-year return to the best.</p>
       </div>
     </header>
@@ -356,7 +361,7 @@
 <section class="exhibit band night" id="size" aria-labelledby="h-size">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>07</b><i>/ 09</i><span>Deal size</span></p>
+      <p class="eyebrow"><b>Exhibit 7</b></p>
       <h2 id="h-size">The smallest deals did worst</h2>
       <div class="ex-text">
         <p class="lede">Of the <b data-fill="small_n"></b> IPOs that raised under Rp 50 billion, <b data-fill="small_share"></b> were above their IPO price a year later.
@@ -380,7 +385,7 @@
 <section class="exhibit band night" id="vintages" aria-labelledby="h-vintages">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>08</b><i>/ 09</i><span>Vintages</span></p>
+      <p class="eyebrow"><b>Exhibit 8</b></p>
       <h2 id="h-vintages"><span data-fill="worst_years"></span> were the worst years to buy</h2>
       <div class="ex-text">
         <p class="lede">The market was busiest in <span data-fill="busiest_year"></span>, when OJK cleared <b data-fill="busiest_count"></b> IPOs.
@@ -388,6 +393,12 @@
         <p class="how">The year is the year OJK cleared the offering. 2021 covers only the IPOs from August on, where OJK's file has a share count.</p>
       </div>
     </header>
+  </div>
+  <div class="years" id="years">
+    <p class="wrap figure-title"><span data-fill="years_word"></span> years of IPOs, one card each</p>
+    <div class="years-view"><ol class="years-track" id="years-track"></ol></div>
+  </div>
+  <div class="wrap">
     <div class="figure" data-reveal>
       <p class="figure-title">Every IPO by listing date and value one year later</p>
       <div class="legend">
@@ -406,7 +417,7 @@
 <section class="exhibit band night" id="largest" aria-labelledby="h-largest">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>09</b><i>/ 09</i><span>The biggest deals</span></p>
+      <p class="eyebrow"><b>Exhibit 9</b></p>
       <h2 id="h-largest"><span data-fill="big_below"></span> of the twelve biggest deals trade below their IPO price</h2>
       <div class="ex-text">
         <p class="lede">Together they raised <b data-fill="big_raised"></b>, which is <b data-fill="big_share"></b> of all the money raised by the IPOs measured here.</p>
@@ -428,7 +439,6 @@
 <div class="chapter-anchor" id="the-list"></div>
 <section class="chapter ink">
   <div class="wrap">
-    <p class="chapter-kicker">The list</p>
     <p class="chapter-word">Every IPO</p>
     <p class="chapter-line"><b class="led" data-fill="measured"></b><span>IPOs, one row each. Search, filter and sort.</span></p>
   </div>
@@ -465,7 +475,6 @@
 <section class="exhibit band paper" id="method" aria-labelledby="h-method">
   <div class="wrap">
     <header class="ex-head" data-reveal>
-      <p class="eyebrow"><b>Method</b><span>Built <span data-fill="built"></span>. Prices to <span data-fill="prices_to"></span>.</span></p>
       <h2 id="h-method">How the numbers are made</h2>
       <div class="ex-text prose">
         <p>
@@ -473,6 +482,7 @@
           It names <b data-fill="listed"></b> IPOs cleared from January 2021. <b data-fill="measured"></b> are measured here.
           Each company is matched to its ticker, and its daily prices come from Yahoo Finance.
         </p>
+        <p class="how">Built <span data-fill="built"></span>. Prices to <span data-fill="prices_to"></span>.</p>
       </div>
     </header>
       <div class="method-grid" data-reveal>
@@ -561,6 +571,11 @@
 <script src="vendor/gsap/Physics2DPlugin.min.js"></script>
 <script src="vendor/gsap/CustomEase.min.js"></script>
 <script src="vendor/gsap/CustomWiggle.min.js"></script>
+<script src="vendor/gsap/CustomBounce.min.js"></script>
+<script src="vendor/gsap/MotionPathPlugin.min.js"></script>
+<script src="vendor/gsap/MorphSVGPlugin.min.js"></script>
+<script src="vendor/gsap/ScrollToPlugin.min.js"></script>
+<script src="vendor/gsap/Observer.min.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/page.js"></script>
 </body>
