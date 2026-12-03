@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.claude/
+# Downloaded prices. The build fetches them again when they are missing.
+data/cache/
+# OJK's original files. data/sources.csv names each one.
+data/raw/
+build.log
