@@ -44,11 +44,23 @@ HORIZONS = {
     "year_1": 365,
 }
 
+# Longer waits, measured the same way. Fewer IPOs are old enough for them, and
+# they are not part of the first-year path.
+LATER_HORIZONS = {"year_2": 730, "year_3": 1095}
+
+# Trading is summed up in months of this many days, for this many months.
+MONTH_DAYS = 30
+TRADED_MONTHS = 12
+
 # The days kept for each IPO's first-year price path: every day of the first
 # week, then every seventh day, plus each horizon above.
 PATH_DAYS = sorted({*range(0, 8), *range(14, 365, 7), *HORIZONS.values()})
 
 _downloaded = {}  # symbol -> prices, for symbols already downloaded in this run
+
+
+class PriceError(Exception):
+    """Yahoo's answer is missing something the numbers depend on."""
 
 
 def with_retries(action, attempts=4, wait=20):
@@ -118,6 +130,10 @@ def fetch_daily(symbol: str, refresh: bool = False) -> pd.DataFrame:
         if attempt < 2:
             time.sleep(5)
     if not prices.empty:
+        # Without these two columns a split would go unnoticed and no day could be called quiet.
+        missing = [column for column in ("Volume", "Stock Splits") if column not in prices.columns]
+        if missing:
+            raise PriceError(f"Yahoo's prices for {symbol} have no {' or '.join(missing)} column")
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         prices.to_csv(cache_file)
         _downloaded[symbol] = prices
@@ -139,6 +155,20 @@ def real_closes(stock: pd.DataFrame) -> pd.Series:
     rewritten, so later splits are undone before the two are compared.
     """
     return stock["Close"] * split_factors(stock)
+
+
+def whole_rupiah_rows(stock: pd.DataFrame) -> pd.DataFrame:
+    """The price rows without the closes that cannot have happened.
+
+    Shares on the exchange trade in whole rupiah. A real close with a fraction
+    is a fault in Yahoo's history, so that day is left out and the close
+    before it stands in. The first day is kept either way. The checks on the
+    first day's prices judge that one.
+    """
+    real = real_closes(stock)
+    whole = (real - real.round()).abs() < 0.05
+    whole.iloc[0] = True
+    return stock[whole]
 
 
 def first_day_prices(stock: pd.DataFrame) -> tuple:
@@ -192,6 +222,56 @@ def rounded(value, digits=4):
     return None if value is None or pd.isna(value) else round(float(value), digits)
 
 
+def first_year_shape(value: pd.Series, until=None) -> dict:
+    """The best close, the worst close and the first close under water in the first year.
+
+    `value` is the daily value path, where 1.0 is the start price. Only the
+    first 365 days count, and nothing after `until`, the last day that can be
+    trusted. Days are calendar days after listing, so 0 is the first close.
+
+    A close exactly at the start price is neither above it nor below it.
+    """
+    listing_day = value.index[0]
+    year = value[value.index <= listing_day + pd.Timedelta(days=HORIZONS["year_1"])]
+    if until is not None:
+        year = year[year.index <= until]
+    days = (year.index - listing_day).days
+    closes = year.to_numpy()
+    high_at, low_at = int(closes.argmax()), int(closes.argmin())  # the first day, when two tie
+    below = closes < 1 - 1e-9
+    return {
+        "year_high": rounded(closes[high_at] - 1),
+        "year_high_day": int(days[high_at]),
+        "year_low": rounded(closes[low_at] - 1),
+        "year_low_day": int(days[low_at]),
+        "first_below_day": int(days[below.argmax()]) if below.any() else None,
+        "days_above": rounded((closes > 1 + 1e-9).mean()),
+    }
+
+
+def monthly_value_traded(stock: pd.DataFrame, until=None) -> list:
+    """The median value traded in a day, in billions of rupiah, for each month after listing.
+
+    A month is 30 calendar days. A month the stock has not finished yet is
+    None, and so is every month that reaches past `until`. Price times volume
+    is the same before and after a stock split, so no split is undone here.
+    """
+    if "Volume" not in stock:
+        return [None] * TRADED_MONTHS
+    value = stock["Close"] * stock["Volume"] / 1e9
+    days = (stock.index - stock.index[0]).days
+    last_day = int(days[-1])
+    if until is not None:
+        last_day = min(last_day, (until - stock.index[0]).days)
+    months = []
+    for month in range(TRADED_MONTHS):
+        start, end = month * MONTH_DAYS, (month + 1) * MONTH_DAYS
+        in_month = value[(days >= start) & (days < end)]
+        finished = last_day >= end - 1 and len(in_month)
+        months.append(rounded(in_month.median(), 3) if finished else None)
+    return months
+
+
 def ipo_returns(ticker: str, ipo_price=None, stock=None, index=None) -> dict:
     """Returns after listing for one IDX ticker, for example "SUPA".
 
@@ -205,6 +285,7 @@ def ipo_returns(ticker: str, ipo_price=None, stock=None, index=None) -> dict:
         return {"ticker": ticker, "found": False}
     if index is None:
         index = fetch_daily(INDEX_SYMBOL)
+    stock = whole_rupiah_rows(stock)
 
     listing_day = stock.index[0]
     data_end = max(stock.index[-1], index.index[-1]) if len(index) else stock.index[-1]
@@ -231,6 +312,8 @@ def ipo_returns(ticker: str, ipo_price=None, stock=None, index=None) -> dict:
         "first_close": rounded(first_close, 2),
         "first_high": rounded(stock["High"].iloc[0] * split_factor, 2),
         "first_low": rounded(stock["Low"].iloc[0] * split_factor, 2),
+        # Yahoo multiplies old volumes by every later split. Undo that, as for the prices.
+        "first_volume": rounded(stock["Volume"].iloc[0] / split_factor, 0) if "Volume" in stock else None,
         "last_close": rounded(stock["Close"].iloc[-1], 2),
         "split_factor": round(split_factor, 6),
         "odd_move_date": odd[0].date().isoformat() if odd else None,
@@ -250,7 +333,7 @@ def ipo_returns(ticker: str, ipo_price=None, stock=None, index=None) -> dict:
         return rounded(value[row] - 1), gap, bool(quiet)
 
     quiet_horizons = []
-    for name, days in HORIZONS.items():
+    for name, days in {**HORIZONS, **LATER_HORIZONS}.items():
         result[name], result[f"{name}_vs_index"], quiet = measure(listing_day + pd.Timedelta(days=days))
         if quiet:
             quiet_horizons.append(name)
@@ -268,6 +351,16 @@ def ipo_returns(ticker: str, ipo_price=None, stock=None, index=None) -> dict:
         result["ceiling_streak"] = streak
         # How far the price had climbed by the end of that run of ceiling closes.
         result["streak_gain"] = rounded(value.iloc[streak - 1] - 1) if streak else None
+        # The first close that was not a ceiling close. At a ceiling close buyers
+        # queue and almost nobody sells, so this is the first price an ordinary
+        # buyer could expect to get. Without a ceiling close it is the first close.
+        reached = streak < len(value) and (trusted_until is None or value.index[streak] <= trusted_until)
+        result["free_day"] = int((value.index[streak] - listing_day).days) if reached else None
+        result["free_close"] = rounded(value.iloc[streak] - 1) if reached else None
+
+    # The first year's best and worst closes. For a younger IPO these cover the days so far.
+    result.update(first_year_shape(value, until=trusted_until))
+    result["traded"] = monthly_value_traded(stock, until=trusted_until)
 
     # The first-year path, with the start price as 1. Days not reached yet are None.
     path, index_path = [], []
@@ -295,8 +388,8 @@ def main() -> None:
         price = args.ipo_price if len(args.tickers) == 1 else None
         stock = fetch_daily(f"{ticker.upper()}.JK", refresh=args.refresh)
         row = ipo_returns(ticker.upper(), price, stock=stock, index=index)
-        row.pop("path", None)
-        row.pop("index_path", None)
+        for long_field in ("path", "index_path", "traded"):
+            row.pop(long_field, None)
         rows.append(row)
 
     table = pd.DataFrame(rows)

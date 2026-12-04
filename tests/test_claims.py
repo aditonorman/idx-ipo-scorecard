@@ -83,30 +83,92 @@ def test_first_close_buyers_lost(summary, page):
     assert year["median"] < summary["measures"]["year_1"]["median"]  # worse than buying at the IPO price
 
 
-def test_a_weak_first_day_was_usually_not_the_bottom(site, page):
-    assert heading(page, "h-debuts") == "A weak first day was usually not the bottom"
+def test_the_best_price_came_in_the_first_weeks(summary, page):
+    assert heading(page, "h-high") == "The best price of the year came in the first weeks"
+    high = summary["high"]
+    assert high["n"] >= THIN
+    assert high["median_day"] <= 42      # "the first weeks": half had peaked within six
+    assert high["median_fall"] < 0       # "From that high ... the typical IPO fell"
+    # "Trading dries up as well": the typical day's trading at least halves over the year.
+    by_month = summary["liquidity"]["median_idr_bn"]
+    assert by_month[-1] < by_month[0] / 2
+
+
+def test_first_close_buyers_did_worse_once_the_ceiling_let_go(summary):
+    """Exhibit 5 says the first close "flatters the late buyer"."""
+    free = summary["free_close"]["measures"]["year_1"]
+    assert free["median"] < summary["from_first_close"]["year_1"]["median"]
+    assert free["share_up"] < 0.5
+
+
+def test_few_shares_change_hands_at_a_ceiling_close(summary):
+    """Exhibit 2: "At a ceiling close, few shares changed hands"."""
+    turnover = {row["key"]: row for row in summary["turnover"]}
+    assert all(row["n"] >= THIN for row in turnover.values())
+    assert turnover["ceiling"]["median"] < turnover["up"]["median"] / 2
+    assert turnover["ceiling"]["median"] < turnover["down"]["median"]
+
+
+def test_buying_after_day_one_lost_money_whatever_the_debut(site, summary, page):
+    assert heading(page, "h-debuts") == "Strong debut or weak, buying after day one lost money"
+    groups = {group["key"]: group for group in summary["groups"]["day_one"]}
+    assert set(groups) == {"ceiling", "up", "down"}
+    for group in groups.values():
+        late = group["after_free"]
+        assert late["n"] >= THIN
+        assert late["median"] < 0
+        assert late["share_up"] < 0.5
+    # "A weak first day was not the bottom."
     weak = [ipo for ipo in site["ipos"] if ipo["group"] == "down" and ipo["year_1"] is not None]
     lower_still = [ipo for ipo in weak if ipo["year_1"] < ipo["day_1"]]
     assert len(weak) >= THIN
     assert len(lower_still) / len(weak) > 0.5
+    assert groups["down"]["stats"]["year_1"]["median"] < 0
 
 
-def test_a_few_giants_carry_the_average(summary, page):
-    assert heading(page, "h-skew") == "A few giants carry the average"
+def test_a_few_big_winners_carry_the_average(summary, page):
+    assert heading(page, "h-skew") == "A few big winners carry the average"
     skew = summary["skew"]
     assert skew["mean"] > 0 > skew["median"]
     # Ten IPOs account for most of the average.
     assert skew["mean_without_best_10"] < skew["mean"] / 2
 
 
-def test_the_smallest_deals_did_worst(summary, page):
-    assert heading(page, "h-size") == "The smallest deals did worst"
-    sizes = [group for group in summary["groups"]["size"] if group["stats"]["year_1"]["n"] >= THIN]
-    smallest = summary["groups"]["size"][0]
-    assert smallest in sizes
-    others = [group["stats"]["year_1"] for group in sizes if group is not smallest]
-    assert all(smallest["stats"]["year_1"]["share_up"] < other["share_up"] for other in others)
-    assert all(smallest["stats"]["year_1"]["median"] < other["median"] for other in others)
+def test_the_smallest_deals_and_the_cheapest_shares_did_worst(summary, page):
+    assert heading(page, "h-size") == "The smallest deals and the cheapest shares did worst"
+    for way in ("size", "price"):
+        groups = [group for group in summary["groups"][way] if group["stats"]["year_1"]["n"] >= THIN]
+        lowest = summary["groups"][way][0]
+        assert lowest in groups
+        others = [group["stats"]["year_1"] for group in groups if group is not lowest]
+        assert all(lowest["stats"]["year_1"]["share_up"] < other["share_up"] for other in others), way
+        assert all(lowest["stats"]["year_1"]["median"] < other["median"] for other in others), way
+    # "Group the same IPOs by the IPO price itself and the steps are plainer": each band beats the one below.
+    shares = [group["stats"]["year_1"]["share_up"] for group in summary["groups"]["price"]]
+    assert shares == sorted(shares)
+
+
+def test_the_closing_list(site, summary, page):
+    """The five lines under "In short". Their numbers are filled in. Their headings are typed."""
+    assert heading(page, "h-takeaways") == "What five years of IPOs say"
+    first_year, last_year = int(site["coverage"]["first_listing"][:4]), int(site["prices_to"][:4])
+    assert last_year - first_year == 5
+
+    measures = summary["measures"]
+    assert "The pop is real, and it is rationed" in page
+    assert measures["day_1"]["share_up"] > 0.5
+    assert summary["day_one"]["at_ceiling"] / measures["day_1"]["up"] > 0.5   # "Most of those closes sat at the price ceiling"
+
+    assert "The fade is the normal case" in page
+    assert all(measures[name]["share_up"] < 0.5 for name in ("year_1", "year_2", "year_3"))
+
+    assert "Buying after day one was worse" in page
+    assert summary["free_close"]["measures"]["year_1"]["median"] < measures["year_1"]["median"]
+
+    assert "The money did better than the typical IPO" in page
+    money = summary["money"]
+    assert money["change"] > measures["latest"]["median"]
+    assert money["change_without_best"] < money["change"]                    # "A handful of large winners made the difference"
 
 
 def test_twelve_biggest_deals(summary, page):

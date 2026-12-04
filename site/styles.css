@@ -4,8 +4,7 @@
    - Dark bands carry the data. Three flat colour bands open the three chapters.
    - Colour has one meaning in every chart: blue is above the IPO price, red is below.
      Yellow marks the IPO price itself and whatever is selected.
-   - Two typefaces: Archivo (condensed for display, normal for text) and Martian Mono for
-     labels and numbers.
+   - One typeface in two widths: Archivo, condensed for display and normal for text and numbers.
    Each band sets its own tokens, so a chart looks right wherever it sits. */
 
 /* ---------- Tokens ---------- */
@@ -26,9 +25,12 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* Night: the default surface. The page frame, the panel and the tooltip use it too. */
+/* Night: the default surface. The page frame, the panel and the tooltip use it too.
+   In the dark theme the light bands take these inks as well, on a surface of their own (below). */
 :root,
-.night {
+.night,
+:root[data-theme="dark"] .paper {
+  color-scheme: dark;
   --bg: #0b0e14;
   --bg-2: #131824;
   --bg-3: #1c2331;
@@ -52,9 +54,11 @@
   --on-accent: #0b0e14;
   --band-fill: rgba(242, 240, 234, 0.07);
   --line-alpha: 0.34;
+  --focus: #ffd43b;
 }
 
 .paper {
+  color-scheme: light;
   --bg: #f3f4f6;
   --bg-2: #ffffff;
   --bg-3: #e6e8ed;
@@ -78,57 +82,16 @@
   --on-accent: #0b0e14;
   --band-fill: rgba(11, 14, 20, 0.06);
   --line-alpha: 0.4;
+  /* Yellow cannot be seen on a light band, so the focus ring takes the ink there. */
+  --focus: #0b0e14;
 }
 
-/* Dark theme: the light bands turn into a raised dark surface. */
+/* Dark theme: the light bands turn into a raised dark surface. The script in the head sets the
+   theme from the saved choice or from the system, so there is one rule and no media query. */
 :root[data-theme="dark"] .paper {
   --bg: #10141d;
   --bg-2: #181e2b;
   --bg-3: #222a3a;
-  --ink: #f2f0ea;
-  --ink-2: #b4b9c5;
-  --ink-3: #7f8695;
-  --rule: rgba(242, 240, 234, 0.13);
-  --rule-2: rgba(242, 240, 234, 0.3);
-  --grid: rgba(242, 240, 234, 0.08);
-  --up: #3d94f5;
-  --up-soft: #1c5bb3;
-  --down: #f0605f;
-  --down-soft: #96393b;
-  --flat: #8b93a1;
-  --on-up: #0b0e14;
-  --on-down: #0b0e14;
-  --on-up-soft: #f2f0ea;
-  --on-down-soft: #f2f0ea;
-  --base: #ffd43b;
-  --band-fill: rgba(242, 240, 234, 0.07);
-  --line-alpha: 0.34;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .paper {
-    --bg: #10141d;
-    --bg-2: #181e2b;
-    --bg-3: #222a3a;
-    --ink: #f2f0ea;
-    --ink-2: #b4b9c5;
-    --ink-3: #7f8695;
-    --rule: rgba(242, 240, 234, 0.13);
-    --rule-2: rgba(242, 240, 234, 0.3);
-    --grid: rgba(242, 240, 234, 0.08);
-    --up: #3d94f5;
-    --up-soft: #1c5bb3;
-    --down: #f0605f;
-    --down-soft: #96393b;
-    --flat: #8b93a1;
-    --on-up: #0b0e14;
-    --on-down: #0b0e14;
-    --on-up-soft: #f2f0ea;
-    --on-down-soft: #f2f0ea;
-    --base: #ffd43b;
-    --band-fill: rgba(242, 240, 234, 0.07);
-    --line-alpha: 0.34;
-  }
 }
 
 /* ---------- Base ---------- */
@@ -147,6 +110,8 @@ html:not(.motion) {
 html {
   scroll-padding-top: calc(var(--mast) + 12px);
   -webkit-text-size-adjust: 100%;
+  /* The scrollbar keeps its room when a company record opens, so the page behind does not shift. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -158,6 +123,7 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 h1,
@@ -200,9 +166,37 @@ strong {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
   border-radius: 3px;
+}
+
+/* The colour blocks: yellow shows on blue and red, the ink on yellow and bone. */
+.chapter.yellow,
+.chapter.ink {
+  --focus: #0b0e14;
+}
+
+.chapter.blue,
+.chapter.red,
+.year-card.up,
+.year-card.down {
+  --focus: #fff;
+}
+
+/* Wording for a pointer, and for a finger. */
+.no-hover {
+  display: none;
+}
+
+@media (hover: none) {
+  .can-hover {
+    display: none;
+  }
+
+  .no-hover {
+    display: inline;
+  }
 }
 
 .sr-only {
@@ -250,8 +244,7 @@ strong {
 .eyebrow,
 .figure-title,
 .chapter-kicker,
-.stamp,
-.tag {
+.stamp {
   font: 600 0.8rem/1.4 var(--font-text);
 }
 
@@ -355,6 +348,71 @@ strong {
 .masthead nav a:hover {
   background: var(--bg-3);
   color: var(--ink);
+}
+
+/* The sections as a menu, where the row of links does not fit. */
+.menu {
+  display: none;
+  position: relative;
+  margin-left: auto;
+}
+
+.menu summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 17px;
+  list-style: none;
+  cursor: pointer;
+  font: 600 0.78rem/1 var(--font-text);
+}
+
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu summary svg {
+  width: 10px;
+  height: 6px;
+  transition: transform 0.2s var(--ease);
+}
+
+.menu[open] summary {
+  background: var(--bg-3);
+}
+
+.menu[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 11px);
+  z-index: 5;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--rule-2);
+  border-radius: 6px;
+  background: var(--night);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.menu-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 4px;
+  text-decoration: none;
+  font: 600 0.92rem/1 var(--font-text);
+}
+
+.menu-list a:hover {
+  background: var(--bg-3);
 }
 
 .stamp {
@@ -541,8 +599,8 @@ strong {
 /* The headline also yields to the height of the screen, so the chart starts above the fold. */
 h1 {
   margin: clamp(12px, 1.6vw, 20px) 0 clamp(18px, 2.4vw, 30px);
-  font: 900 clamp(3.3rem, 11.6vw, 10.8rem) / 0.84 var(--font-display);
-  font-size: max(3.3rem, min(11.6vw, 10.8rem, 16.5vh));
+  font: 900 clamp(2.4rem, 12.6vw, 10.8rem) / 0.84 var(--font-display);
+  font-size: max(2.4rem, min(12.6vw, 10.8rem, 16.5vh));
   font-stretch: 62%;
   letter-spacing: -0.012em;
   text-transform: uppercase;
@@ -579,19 +637,19 @@ h1 .fade i {
 
 h1 .fade i:nth-child(2) {
   font-weight: 700;
-  opacity: 0.86;
+  opacity: 0.9;
   transform: translateY(0.035em);
 }
 
 h1 .fade i:nth-child(3) {
   font-weight: 500;
-  opacity: 0.7;
+  opacity: 0.8;
   transform: translateY(0.08em);
 }
 
 h1 .fade i:nth-child(4) {
   font-weight: 300;
-  opacity: 0.54;
+  opacity: 0.7;
   transform: translateY(0.135em);
 }
 
@@ -670,10 +728,11 @@ h1 .fade i:nth-child(4) {
   box-shadow: 0 0 0 3px var(--bg), 0 0 0 5.5px #fff;
 }
 
+/* What the handle reads stands beside it, on the chart, so it never covers the axis labels under it. */
 .hp-readout {
   position: absolute;
-  top: calc(50% + 13px);
-  left: 50%;
+  top: 50%;
+  left: calc(100% - 2px);
   display: flex;
   gap: 8px;
   padding: 4px 8px 4px;
@@ -681,7 +740,7 @@ h1 .fade i:nth-child(4) {
   background: var(--yellow);
   font: 600 12px/1.1 var(--font-text);
   white-space: nowrap;
-  transform: translateX(-50%);
+  transform: translateY(-50%);
 }
 
 .hp-readout b {
@@ -690,13 +749,7 @@ h1 .fade i:nth-child(4) {
 
 .hp-handle.at-end .hp-readout {
   left: auto;
-  right: -2px;
-  transform: none;
-}
-
-.hp-handle.at-start .hp-readout {
-  left: -2px;
-  transform: none;
+  right: calc(100% - 2px);
 }
 
 /* Dots thrown off by "pop" in the headline. */
@@ -734,7 +787,9 @@ h1 .fade i:nth-child(4) {
 
 .hp-lines path {
   fill: none;
-  stroke-width: 1;
+  /* The opening camera move starts close. The motion script thins the lines by as much as it has
+     zoomed in, so they stay hairlines at any distance. */
+  stroke-width: var(--hp-stroke, 1);
   stroke-linejoin: round;
   opacity: var(--line-alpha);
 }
@@ -829,15 +884,121 @@ h1 .fade i:nth-child(4) {
 .statement-text .down {
   color: var(--down);
 }
-/* With motion on the statement holds the screen, and the scroll fills it in word by word. */
-.statement.staged {
+/* With motion on the statement is a film. The block holds the screen, one sentence shows at a time,
+   and under it a dot for every IPO moves to stand the way the sentence says. */
+.statement.film {
+  position: relative;
   display: flex;
-  align-items: center;
-  min-height: calc(100svh - var(--mast));
-  padding: 24px 0;
+  height: calc(100vh - var(--mast));
+  height: calc(100svh - var(--mast));
+  padding: clamp(10px, 3.4vh, 36px) 0 clamp(14px, 4vh, 42px);
+  overflow: hidden;
 }
-.statement.staged > .wrap {
+.statement.film > .wrap {
   flex: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(8px, 2.6vh, 30px);
+  width: 100%;
+  min-height: 0;
+}
+.statement.film .statement-text {
+  display: grid;
+  max-width: 21em;
+  font-size: clamp(1.3rem, min(3.4vw + 0.8rem, 7.4vh), 4.4rem);
+}
+/* Every sentence takes the same place. The motion script shows one at a time. */
+.statement.film .s-line {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.film-field {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.film-field svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  overflow: visible;
+}
+.film-dot {
+  color: var(--ink);
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-opacity: 0;
+  vector-effect: non-scaling-stroke;
+}
+.film-line {
+  stroke: var(--base);
+  stroke-width: 1.5;
+}
+.film-rule {
+  stroke: var(--rule-2);
+}
+.film-marker line {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.film-marker.mean line {
+  stroke-dasharray: 2 4;
+}
+svg text.film-text {
+  font: 500 14px/1 var(--font-text);
+  fill: var(--ink-2);
+}
+svg.small text.film-text {
+  font-size: 12px;
+}
+svg text.film-text.strong,
+svg text.film-text.lab {
+  fill: var(--ink);
+  font-weight: 600;
+}
+/* A label that crosses a line or a dot keeps a margin of the surface around its letters. */
+svg text.film-text.lab {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.film-text .figure {
+  fill: var(--ink);
+  font: 800 22px/1 var(--font-display);
+  font-stretch: 75%;
+}
+svg.small .film-text .figure {
+  font-size: 14px;
+}
+.film-text.up .figure {
+  fill: var(--up);
+}
+.film-text.down .figure {
+  fill: var(--down);
+}
+.film-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+/* With motion on, the block after a held scene comes up over it like a sheet of paper. The held scene is
+   one screen tall under the masthead, and the sheet starts that far up, so it covers the scene's last screen. */
+.sheet {
+  position: relative;
+  z-index: 2;
+  margin-top: calc(var(--mast) - 100vh);
+  margin-top: calc(var(--mast) - 100svh);
+  border-radius: clamp(16px, 2.6vw, 36px) clamp(16px, 2.6vw, 36px) 0 0;
+  box-shadow: 0 -1px 0 var(--rule-2), 0 -26px 60px rgba(0, 0, 0, 0.36);
 }
 
 /* ---------- Scoreboard ---------- */
@@ -867,6 +1028,14 @@ h1 .fade i:nth-child(4) {
   font-size: 0.82rem;
   line-height: 1.5;
   color: var(--ink-3);
+}
+
+.board-note + .board-note {
+  margin-top: 10px;
+}
+
+.board-note abbr {
+  text-decoration: none;
 }
 
 .board {
@@ -928,6 +1097,24 @@ h1 .fade i:nth-child(4) {
   text-align: right;
 }
 
+/* The count behind each share: "94 of 225". */
+.share > small {
+  flex: none;
+  width: 6.4em;
+  font: 500 0.74rem/1 var(--font-text);
+  color: var(--ink-3);
+  text-align: left;
+}
+
+/* Two and three years: fewer IPOs are old enough, so the rows sit a step back. */
+.board tr.later th {
+  color: var(--ink-2);
+}
+
+.board .only-xs {
+  display: none;
+}
+
 .sharebar {
   flex: 1;
   display: flex;
@@ -972,7 +1159,7 @@ h1 .fade i:nth-child(4) {
 }
 
 .chapter-kicker {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 
@@ -1088,7 +1275,12 @@ h1 .fade i:nth-child(4) {
 
 .crowd .guide text,
 .crowd .year {
-  opacity: 0.75;
+  opacity: 0.92;
+}
+
+/* The group's dashes are for its line. The label is plain text. */
+.crowd .guide text {
+  stroke: none;
 }
 
 .crowd .name {
@@ -1103,7 +1295,6 @@ h1 .fade i:nth-child(4) {
   align-items: center;
   padding-top: 12px;
   font: 600 0.8rem/1.4 var(--font-text);
-  opacity: 0.85;
 }
 
 .crowd-note span {
@@ -1141,7 +1332,7 @@ h1 .fade i:nth-child(4) {
   align-items: center;
   min-height: calc(100vh - var(--mast));
   min-height: calc(100svh - var(--mast));
-  padding: clamp(20px, 4vh, 44px) 0;
+  padding: clamp(8px, 4vh, 44px) 0;
 }
 
 .chapter.staged > .wrap {
@@ -1154,11 +1345,38 @@ h1 .fade i:nth-child(4) {
 }
 
 .chapter.staged .chapter-line {
-  margin-top: clamp(12px, 2.4vh, 32px);
+  margin-top: clamp(6px, 2.4vh, 32px);
+}
+
+/* Everything in a held chapter is sized by the height of the screen as well as its width, so the chapter fits a short window. */
+.chapter.staged .chapter-line .led {
+  font-size: clamp(1.9rem, min(9vw, 13vh), 8rem);
+  font-size: clamp(1.9rem, min(9vw, 13svh), 8rem);
+}
+
+.chapter.staged .chapter-line span {
+  font-size: clamp(0.86rem, min(2vw, 3.4vh), 1.75rem);
+  font-size: clamp(0.86rem, min(2vw, 3.4svh), 1.75rem);
 }
 
 .chapter.staged .crowd-figure {
-  margin-top: clamp(12px, 2.4vh, 30px);
+  margin-top: clamp(8px, 2.4vh, 30px);
+}
+
+.chapter.staged .crowd {
+  height: clamp(64px, 27vh, 270px);
+  height: clamp(64px, 27svh, 270px);
+}
+
+@media (max-height: 520px) {
+  .chapter.staged .chapter-word {
+    font-size: min(23vw, 28vh, 21rem);
+    font-size: min(23vw, 28svh, 21rem);
+  }
+
+  .chapter.staged .crowd-note {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1414,6 +1632,32 @@ h1 .fade i:nth-child(4) {
   }
 }
 
+/* Held by the motion script in a smaller window: the scroll does the stepping, so the play button rests. */
+.scrolly-stage.held .play {
+  display: none;
+}
+
+@media (max-height: 620px) {
+  .scrolly-stage.held .readout {
+    margin: 10px 0 2px;
+  }
+  .scrolly-stage.held .readout .big {
+    font-size: clamp(2.2rem, 11vh, 4rem);
+  }
+  .scrolly-stage.held .readout .minor {
+    margin-top: 6px;
+  }
+  .scrolly-stage.held .source {
+    display: none;
+  }
+}
+
+@media (max-height: 460px) {
+  .scrolly-stage.held .readout .minor {
+    display: none;
+  }
+}
+
 .step-when {
   font: 600 0.8rem/1.4 var(--font-text);
   color: var(--accent);
@@ -1445,13 +1689,26 @@ h1 .fade i:nth-child(4) {
   margin-top: clamp(22px, 3vw, 40px);
 }
 
-.ex-head + .figure,
-.scrolly .figure {
+.ex-head + .figure {
   margin-top: 0;
 }
 
 .scrolly .figure {
   margin-top: 8px;
+}
+
+/* A figure's title with a choice beside it. */
+.figure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 12px;
+}
+
+.figure-bar .figure-title {
+  margin-bottom: 0;
 }
 
 .figure-title {
@@ -1526,9 +1783,40 @@ h1 .fade i:nth-child(4) {
 .key.flat { background: var(--flat); }
 .key.solid { background: var(--ink); }
 
+/* The pale steps get an edge in the full colour, so they stand out from the page. */
+.key.up-soft { box-shadow: inset 0 0 0 1px var(--up); }
+.key.down-soft { box-shadow: inset 0 0 0 1px var(--down); }
+
 .key.ring {
   background: none;
   border: 2px solid var(--ink);
+}
+
+.key.diamond {
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--ink);
+  transform: rotate(45deg);
+}
+
+/* In a table the limit closes are squares with a letter, so they do not rest on colour alone. */
+.key.mark {
+  display: inline-grid;
+  place-items: center;
+  font: 800 8.5px/1 var(--font-text);
+  color: var(--on-up);
+}
+
+.key.mark:not(:empty) {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  vertical-align: -2px;
+}
+
+.key.mark.down {
+  color: var(--on-down);
 }
 
 .key.line {
@@ -1627,6 +1915,12 @@ details.numbers .table-scroll {
   overflow-x: auto;
 }
 
+/* The list of every IPO keeps its heading stuck under the masthead, which a scrolling box would
+   undo. So it only scrolls sideways where the screen is too narrow for it. */
+.table-scroll.wide-only {
+  overflow-x: visible;
+}
+
 /* ---------- Chart marks (inside any svg) ---------- */
 
 svg text {
@@ -1641,7 +1935,8 @@ svg tspan.strong {
   font-weight: 600;
 }
 
-svg text.lab {
+svg text.lab,
+svg text.val {
   paint-order: stroke;
   stroke: var(--bg);
   stroke-width: 4px;
@@ -1683,6 +1978,7 @@ svg .down { fill: var(--down); }
 svg .flat { fill: var(--flat); }
 svg .ink-fill { fill: var(--ink); }
 svg .index-dot { fill: var(--ink-3); }
+svg .bar-plain { fill: var(--ink-3); }
 
 svg .halo {
   stroke: var(--bg);
@@ -1872,9 +2168,9 @@ svg:has(.cell:hover) .cell:not(:hover) rect {
 }
 
 .seg.ceiling i { background: var(--up); }
-.seg.up i { background: var(--up-soft); }
+.seg.up i { background: var(--up-soft); box-shadow: inset 0 0 0 1px var(--up); }
 .seg.flat i { background: var(--flat); }
-.seg.down i { background: var(--down-soft); }
+.seg.down i { background: var(--down-soft); box-shadow: inset 0 0 0 1px var(--down); }
 .seg.floor i { background: var(--down); }
 
 .bars {
@@ -1943,7 +2239,239 @@ button.link:hover {
   color: var(--ink-3);
 }
 
-/* ---------- Exhibit 8: the years ---------- */
+/* Turnover: the bar is the median of the group, the thin line its middle half. */
+.bars.turnover {
+  row-gap: 14px;
+}
+
+.bars.turnover .name span {
+  font: 600 0.92rem/1.2 var(--font-text);
+}
+
+.bars.turnover .rail {
+  position: relative;
+  flex: none;
+  width: 62%;
+  height: 18px;
+}
+
+.bars.turnover .bar {
+  width: calc(var(--share, 1) * 100%);
+  min-width: 3px;
+}
+
+.bars.turnover .bar.up {
+  background: var(--up-soft);
+  box-shadow: inset 0 0 0 1px var(--up);
+}
+
+.bars.turnover .bar.down {
+  background: var(--down-soft);
+  box-shadow: inset 0 0 0 1px var(--down);
+}
+
+.bars.turnover .spread {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--ink);
+  border-radius: 1px;
+}
+
+.bars.turnover .spread::before,
+.bars.turnover .spread::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 10px;
+  background: var(--ink);
+  border-radius: 1px;
+}
+
+.bars.turnover .spread::after {
+  right: 0;
+}
+
+/* ---------- Exhibit 10: the money as one pot ---------- */
+
+.pots {
+  display: grid;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.pot {
+  display: grid;
+  grid-template-columns: minmax(0, 13.5em) minmax(0, 1fr) auto;
+  gap: 6px 24px;
+  align-items: center;
+}
+
+.pot.total {
+  padding-top: 18px;
+  border-top: 1px solid var(--rule-2);
+}
+
+.pot-name {
+  font: 700 1rem/1.2 var(--font-display);
+  font-stretch: 80%;
+}
+
+.pot-bars {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pot-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pot-bar i {
+  flex: none;
+  display: block;
+  width: calc(var(--share, 1) * 62%);
+  min-width: 2px;
+  height: 16px;
+  border-radius: 0 4px 4px 0;
+  background: var(--flat);
+  transform-origin: 0 50%;
+}
+
+.pot-bar.up i { background: var(--up); }
+.pot-bar.down i { background: var(--down); }
+
+.pot-bar span {
+  font: 400 0.85rem/1 var(--font-text);
+  font-stretch: 80%;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.pot-bar b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pot-change {
+  min-width: 3.4em;
+  font-size: clamp(1.7rem, 3vw, 2.5rem);
+  line-height: 1;
+  text-align: right;
+}
+
+/* ---------- In short ---------- */
+
+.closing {
+  padding: clamp(56px, 8vw, 120px) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.closing h2 {
+  max-width: 14ch;
+  margin-top: 14px;
+  font: 900 clamp(2.6rem, 7.4vw, 6.6rem) / 0.88 var(--font-display);
+  font-stretch: 62%;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.takeaways {
+  margin: clamp(28px, 4vw, 56px) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: take;
+}
+
+.takeaways li {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+  gap: 6px clamp(18px, 3vw, 48px);
+  align-items: center;
+  padding: clamp(16px, 2vw, 26px) 0;
+  border-top: 1px solid var(--rule-2);
+}
+
+.takeaways li:last-child {
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.takeaways .led {
+  font-size: clamp(2.8rem, 6.4vw, 5.6rem);
+  line-height: 0.86;
+  color: var(--ink);
+}
+
+.takeaways h3 {
+  font: 760 clamp(1.25rem, 2vw, 1.7rem) / 1.1 var(--font-display);
+  font-stretch: 78%;
+  letter-spacing: -0.01em;
+}
+
+.takeaways p {
+  max-width: 64ch;
+  margin-top: 6px;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.takeaways p span {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.closing-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: clamp(26px, 3.4vw, 44px);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--rule-2);
+  border-radius: 4px;
+  text-decoration: none;
+  font: 600 0.9rem/1 var(--font-text);
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.button[hidden] {
+  display: none;
+}
+
+.button:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.closing-links .button:first-child {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--night);
+}
+
+.closing-links .button:first-child:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.closing .how {
+  margin-top: 18px;
+}
+
+/* ---------- Exhibit 9: the years ---------- */
 
 .years {
   --edge: max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter)));
@@ -1988,16 +2516,29 @@ button.link:hover {
   background: var(--red-block);
   color: #fff;
 }
+.year-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px 28px;
+}
 .year-num {
   font-size: clamp(4.6rem, 10vw, 8.6rem);
   line-height: 0.8;
 }
+.year-num small {
+  margin-left: 10px;
+  font: 600 0.92rem/1 var(--font-text);
+  font-stretch: 100%;
+  letter-spacing: 0;
+}
 .year-main {
-  margin-top: auto;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px clamp(14px, 2vw, 26px);
+  gap: 4px clamp(12px, 1.6vw, 20px);
   align-items: center;
+  max-width: 26em;
 }
 .year-share {
   font-size: clamp(3rem, 6vw, 5rem);
@@ -2012,15 +2553,19 @@ button.link:hover {
 }
 /* The median path of the year's IPOs, in the card's own ink. */
 .year-path {
-  position: absolute;
-  right: clamp(18px, 2.2vw, 30px);
-  top: clamp(20px, 2.6vw, 34px);
-  width: 50%;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
 }
 .year-path svg {
+  flex: 1 1 auto;
   display: block;
   width: 100%;
-  height: auto;
+  min-height: 90px;
+  max-height: 300px;
+  aspect-ratio: 32 / 15;
   overflow: visible;
 }
 .year-path .trace {
@@ -2091,6 +2636,7 @@ button.link:hover {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  min-height: calc(100vh - var(--mast));
   min-height: calc(100svh - var(--mast));
   margin: 0;
   padding: 16px 0 26px;
@@ -2101,17 +2647,42 @@ button.link:hover {
 }
 .years.walk .years-track {
   padding-bottom: 0;
-  will-change: transform;
 }
 .years.walk .year-card {
   min-height: 0;
-  height: clamp(400px, 70svh, 660px);
+  height: clamp(250px, min(70vh, 100vh - var(--mast) - 100px), 660px);
+  height: clamp(250px, min(70svh, 100svh - var(--mast) - 100px), 660px);
+}
+/* In a short window a card keeps its figures and its line, and drops the small print. */
+@media (max-height: 600px) {
+  .years.walk {
+    padding: 8px 0 12px;
+  }
+  .years.walk .figure-title {
+    margin-bottom: 8px;
+  }
+  .years.walk .year-card {
+    gap: 10px;
+    padding: 14px 18px;
+  }
+  .years.walk .year-path svg {
+    min-height: 36px;
+  }
+  .years.walk .year-path span {
+    display: none;
+  }
+  .years.walk .year-facts {
+    padding-top: 8px;
+    font-size: 0.82rem;
+  }
 }
 .years.walk .year-num {
-  font-size: clamp(5rem, min(11vw, 23svh), 12rem);
+  font-size: clamp(4.4rem, min(9vw, 19vh), 10rem);
+  font-size: clamp(4.4rem, min(9vw, 19svh), 10rem);
 }
 .years.walk .year-share {
-  font-size: clamp(3.2rem, min(7vw, 15svh), 7rem);
+  font-size: clamp(3rem, min(6vw, 12vh), 5.6rem);
+  font-size: clamp(3rem, min(6vw, 12svh), 5.6rem);
 }
 .years.walk .year-line {
   max-width: 32ch;
@@ -2224,6 +2795,11 @@ td.spark svg {
   min-width: 7ch;
 }
 
+/* In the table of years there is room for a longer rail. */
+#table-vintages .cellbar .rail {
+  width: 120px;
+}
+
 .countbar {
   display: inline-flex;
   align-items: center;
@@ -2275,7 +2851,9 @@ td.spark svg {
 }
 
 .ipo-table thead button {
-  padding: 0;
+  /* A taller target than the word itself. */
+  padding: 9px 0 9px 8px;
+  margin: -9px 0 -9px -8px;
   border: 0;
   background: none;
   font: inherit;
@@ -2314,12 +2892,13 @@ td.spark svg {
   background: var(--bg-2);
 }
 
-.ipo-table td.who {
+.ipo-table tbody .who {
   white-space: normal;
   min-width: 13ch;
+  font-weight: 400;
 }
 
-.ipo-table td.who button {
+.ipo-table tbody .who button {
   padding: 0;
   border: 0;
   background: none;
@@ -2328,7 +2907,7 @@ td.spark svg {
   letter-spacing: 0.03em;
 }
 
-.ipo-table td.who > span:last-child {
+.ipo-table tbody .who > span:last-child {
   display: block;
   margin-top: 2px;
   font: 400 0.78rem/1.25 var(--font-text);
@@ -2569,6 +3148,7 @@ footer .wrap {
 dialog {
   width: min(600px, 100vw);
   max-width: none;
+  height: 100vh;
   height: 100dvh;
   max-height: none;
   margin: 0 0 0 auto;
@@ -2915,8 +3495,25 @@ html:has(dialog[open]) {
     display: none;
   }
 
-  .masthead nav a:nth-child(-n + 3) {
+  .masthead nav {
     display: none;
+  }
+
+  .menu {
+    display: block;
+  }
+
+  .takeaways li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pot {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pot-bars {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 
   .board-grid {
@@ -2938,29 +3535,56 @@ html:has(dialog[open]) {
 }
 
 @media (max-width: 760px) {
-  /* On a phone the year's path sits in the card's flow, above the share. */
   .year-card {
     min-height: 0;
   }
-  .year-path {
+
+  .year-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table-scroll.wide-only {
+    overflow-x: auto;
+  }
+
+  .table-scroll.wide-only .ipo-table.sticky thead th {
     position: static;
-    grid-column: 1 / -1;
-    order: -1;
-    width: 100%;
-    margin-bottom: 14px;
+  }
+
+  .share {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+
+  .share > small {
+    flex-basis: 100%;
+    width: auto;
+    text-align: right;
+  }
+
+  .bars.turnover {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+
+  .bars.turnover .track {
+    margin-bottom: 10px;
+  }
+
+  .bars.turnover .rail {
+    width: 46%;
+  }
+
+  .pot-bar i {
+    width: calc(var(--share, 1) * 44%);
   }
 
   .hide-s {
     display: none;
   }
 
-  .stamp,
-  .masthead nav {
+  .stamp {
     display: none;
-  }
-
-  .masthead .icon-button {
-    margin-left: auto;
   }
 
   .split,
@@ -3033,6 +3657,13 @@ html:has(dialog[open]) {
     display: none;
   }
 
+  .board .only-xs {
+    display: block;
+    margin-top: 5px;
+    font: 500 0.72rem/1 var(--font-text);
+    color: var(--ink-3);
+  }
+
   .chapter-line {
     flex-direction: column;
     align-items: flex-start;
@@ -3065,8 +3696,115 @@ html:has(dialog[open]) {
 
 /* ---------- Print ---------- */
 
-/* The motion script finishes every entrance before printing. This covers what it holds back by CSS. */
+/* ---------- Forced colours ---------- */
+
+/* The marks carry meaning in their colour, so they keep it when the system repaints the page. */
+@media (forced-colors: active) {
+  .key,
+  .cd,
+  .sharebar i,
+  .seg i,
+  .bars .bar,
+  .bars .spread,
+  .pot-bar i,
+  .cellbar .rail i,
+  .countbar i,
+  .progress i,
+  .figure svg,
+  .hero-chart svg,
+  .crowd svg,
+  td.spark svg,
+  .year-path svg {
+    forced-color-adjust: none;
+  }
+
+  .button,
+  .menu summary,
+  .chips button {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* ---------- Print ---------- */
+
+/* Paper is light, and browsers leave backgrounds out. Every band takes the light inks. */
 @media print {
+  :root,
+  .night,
+  .paper,
+  :root[data-theme="dark"] .paper {
+    color-scheme: light;
+    --bg: #ffffff;
+    --bg-2: #ffffff;
+    --bg-3: #eceef2;
+    --ink: #0b0e14;
+    --ink-2: #333945;
+    --ink-3: #5a606d;
+    --rule: rgba(11, 14, 20, 0.2);
+    --rule-2: rgba(11, 14, 20, 0.45);
+    --grid: rgba(11, 14, 20, 0.1);
+    --up: #1f72e0;
+    --up-soft: #84b9f3;
+    --down: #e5383b;
+    --down-soft: #f4a3a2;
+    --flat: #737a86;
+    --on-up: #ffffff;
+    --on-down: #ffffff;
+    --on-up-soft: #0b0e14;
+    --on-down-soft: #0b0e14;
+    --base: #0b0e14;
+    --band-fill: rgba(11, 14, 20, 0.06);
+  }
+
+  .chapter,
+  .chapter.yellow,
+  .chapter.ink,
+  .year-card.up,
+  .year-card.down {
+    background: none;
+    color: #0b0e14;
+    --dot-up: #1f72e0;
+    --dot-down: #e5383b;
+    --crowd-line: #0b0e14;
+  }
+
+  .year-card {
+    border: 1px solid var(--rule-2);
+    break-inside: avoid;
+  }
+
+  .years-track {
+    flex-wrap: wrap;
+    width: auto;
+  }
+
+  .masthead {
+    position: static;
+  }
+
+  .menu,
+  .icon-button,
+  .skip,
+  .stepper,
+  .filters,
+  .closing-links,
+  #explorer-more,
+  dialog,
+  .tooltip {
+    display: none !important;
+  }
+
+  .exhibit,
+  .figure,
+  .takeaways li,
+  tr {
+    break-inside: avoid;
+  }
+
+  h2 {
+    break-after: avoid;
+  }
+
   .motion [data-reveal],
   .motion .chapter .wrap > *,
   .motion .hero > .wrap > *,

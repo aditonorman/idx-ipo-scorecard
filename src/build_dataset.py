@@ -6,7 +6,9 @@ writes these files:
 
     data/scorecard.csv   the full table, easy to open in Excel
     data/tickers.csv     which ticker was matched to which company
+    data/first_days.csv  each IPO's listing day, IPO price and first close, kept to catch a silent change
     site/data.js         everything the results page shows
+    site/scorecard.csv   a copy of the full table, for readers of the page to download
 
 Run it from the project folder:
 
@@ -21,13 +23,15 @@ data/ticker_overrides.csv. The ticker still has to pass the checks.
 
 The build stops before writing the scorecard or the page data when the IPO
 list does not add up to OJK's totals, when two companies end up with the same
-ticker or when Yahoo returns no prices for a company. A broken run then never
-replaces a good page.
+ticker, when Yahoo returns no prices for a company, or when an IPO measured by
+an earlier run has gone missing or shows a different first day. A broken run
+then never replaces a good page.
 """
 
 import argparse
 import json
 import re
+import shutil
 import sys
 import time
 from datetime import datetime
@@ -37,9 +41,9 @@ import pandas as pd
 import yfinance as yf
 
 from limits import MAX_DAILY_MOVE, fits_day_one_band
-from returns import (HORIZONS, INDEX_SYMBOL, JAKARTA, PATH_DAYS, fetch_daily, first_day_prices,
-                     ipo_returns, with_retries)
-from summary import build_summary, day_one_group, size_bucket
+from returns import (HORIZONS, INDEX_SYMBOL, JAKARTA, LATER_HORIZONS, PATH_DAYS, PriceError, fetch_daily,
+                     first_day_prices, ipo_returns, with_retries)
+from summary import CONFIRMING_OUTCOMES, build_summary, day_one_group, price_band, size_bucket
 
 ROOT = Path(__file__).resolve().parent.parent
 OJK_FILE = ROOT / "data" / "ojk_ipos.csv"
@@ -48,6 +52,9 @@ TICKER_FILE = ROOT / "data" / "tickers.csv"
 OVERRIDES_FILE = ROOT / "data" / "ticker_overrides.csv"
 SCORECARD_FILE = ROOT / "data" / "scorecard.csv"
 SITE_DATA_FILE = ROOT / "site" / "data.js"
+SITE_TABLE_FILE = ROOT / "site" / "scorecard.csv"
+LEDGER_FILE = ROOT / "data" / "first_days.csv"
+LEDGER_FIELDS = ["listing_date", "ipo_price", "first_close"]
 
 # The exchange limits how far a price may move in one day. A first-day move
 # beyond this is more likely a data problem than a real price.
@@ -65,6 +72,8 @@ HORIZON_LABELS = {
     "month_3": "3 months",
     "month_6": "6 months",
     "year_1": "1 year",
+    "year_2": "2 years",
+    "year_3": "3 years",
 }
 
 
@@ -321,6 +330,72 @@ def sanity_problem(row: dict) -> str:
     return ""
 
 
+def market_summary(index: pd.DataFrame, since: str) -> dict:
+    """The index over the years the IPOs cover: where it stands, its high, and one close a week.
+
+    "Now" figures mean little without it. A stock that is 20% below its IPO
+    price in a market that fell 20% has only kept pace.
+    """
+    closes = index.loc[index.index >= pd.Timestamp(since), "Close"]
+    high_day = closes.idxmax()
+    start, last, high = float(closes.iloc[0]), float(closes.iloc[-1]), float(closes[high_day])
+    weeks = closes.groupby(closes.index.to_period("W-FRI"))
+    return {
+        "name": "IHSG",
+        "since": closes.index[0].date().isoformat(),
+        "start": round(start, 2),
+        "last": round(last, 2),
+        "last_date": closes.index[-1].date().isoformat(),
+        "high": round(high, 2),
+        "high_date": high_day.date().isoformat(),
+        "from_high": round(last / high - 1, 4),
+        "since_start": round(last / start - 1, 4),
+        # The last close of each week, under the day it was made.
+        "weekly": [[days.index[-1].date().isoformat(), round(float(days.iloc[-1]), 1)] for _week, days in weeks],
+    }
+
+
+def read_ledger() -> dict:
+    """Ticker to its listing day, IPO price and first close, as an earlier run saved them."""
+    if not LEDGER_FILE.exists():
+        return {}
+    table = pd.read_csv(LEDGER_FILE)
+    return {row["ticker"]: {field: row[field] for field in LEDGER_FIELDS} for row in table.to_dict("records")}
+
+
+def ledger_problems(page_rows: list, ledger: dict) -> list:
+    """What no longer agrees with the first days an earlier run saved.
+
+    A listing day, an IPO price and a first close never change once they have
+    happened. If one differs, or an IPO that was measured before is gone, the
+    price history or the IPO list changed under us and a person should look
+    before the page does.
+    """
+    measured = {row["ticker"]: row for row in page_rows}
+    problems = []
+    for ticker, saved in sorted(ledger.items()):
+        if ticker not in measured:
+            problems.append(f"{ticker} was measured before and is not measured now")
+            continue
+        for field in LEDGER_FIELDS:
+            now = measured[ticker][field]
+            same = now == saved[field] if isinstance(now, str) else abs(float(now) - float(saved[field])) < 0.01
+            if not same:
+                problems.append(f"{ticker} {field.replace('_', ' ')} was {saved[field]} and is now {now}")
+    return problems
+
+
+def write_ledger(page_rows: list) -> None:
+    rows = [{"ticker": row["ticker"], **{field: row[field] for field in LEDGER_FIELDS}}
+            for row in sorted(page_rows, key=lambda row: row["ticker"])]
+    pd.DataFrame(rows).to_csv(LEDGER_FILE, index=False)
+
+
+def whole(value):
+    """A count that pandas turned into a decimal, as a whole number again. None stays None."""
+    return None if value is None or pd.isna(value) else int(value)
+
+
 def page_row(row: dict, prices_to: pd.Timestamp) -> dict:
     """One measured IPO, with only what the page shows."""
     last_trade = pd.Timestamp(row["last_trade"])
@@ -328,6 +403,7 @@ def page_row(row: dict, prices_to: pd.Timestamp) -> dict:
         "ticker": row["ticker"],
         "name": row["name"],
         "year": int(row["year"]),
+        "listed": int(row["listing_date"][:4]),
         "listing_date": row["listing_date"],
         "effective_date": row["effective_date"] if isinstance(row["effective_date"], str) else None,
         "ipo_price": row["ipo_price"],
@@ -338,6 +414,8 @@ def page_row(row: dict, prices_to: pd.Timestamp) -> dict:
         "first_low": row["first_low"],
         "day_one": row["day_one"],
         "group": day_one_group(row["day_one"]),
+        "confirmed": row["day_one"] in CONFIRMING_OUTCOMES,
+        "band": price_band(row["ipo_price"]),
         "streak": int(row["ceiling_streak"]),
         "streak_gain": row["streak_gain"],
         "size": size_bucket(row["issue_value_idr_bn"]),
@@ -351,10 +429,21 @@ def page_row(row: dict, prices_to: pd.Timestamp) -> dict:
         "stale": bool((prices_to - last_trade).days > STALE_AFTER_DAYS),
         "trading_days": int(row["trading_days"]),
     }
-    for name in [*HORIZONS, "latest"]:
+    for name in [*HORIZONS, *LATER_HORIZONS, "latest"]:
         entry[name] = row[name]
         entry[f"{name}_vs_index"] = row[f"{name}_vs_index"]
     entry["latest_total"] = row["latest_total"]
+    entry["year_high"] = row["year_high"]
+    entry["year_high_day"] = whole(row["year_high_day"])
+    entry["year_low"] = row["year_low"]
+    entry["first_below_day"] = whole(row["first_below_day"])
+    entry["days_above"] = row["days_above"]
+    entry["free_day"] = whole(row["free_day"])
+    entry["free_close"] = row["free_close"]
+    entry["traded"] = row["traded"]
+    # Shares traded on day one for every share sold in the IPO.
+    volume = row.get("first_volume")
+    entry["turnover"] = None if volume is None or pd.isna(volume) else round(float(volume) / entry["shares"], 4)
     entry["path"] = row["path"]
     entry["index_path"] = row["index_path"]
     return entry
@@ -363,12 +452,20 @@ def page_row(row: dict, prices_to: pd.Timestamp) -> dict:
 def write_site_data(payload: dict) -> None:
     """Save the page's data as a script the page can load straight from disk.
 
-    Each IPO goes on its own line so a refresh shows up as a readable change.
+    Each IPO goes on its own line, and so does each list of plain values, so
+    a refresh shows up as a readable change without the file running to
+    thousands of one-number lines.
     """
     head = {key: value for key, value in payload.items() if key != "ipos"}
+    spread = json.dumps(head, indent=1, allow_nan=False)
+    # A list that holds no other list or object goes on one line.
+    compact = re.sub(r"\[\s+([^\[\]{}]*?)\s+\]",
+                     lambda found: "[" + re.sub(r"\s*\n\s*", " ", found.group(1)) + "]", spread)
+    if json.loads(compact) != head:      # a bracket inside a piece of text would upset the tidying
+        compact = spread
     lines = [json.dumps(ipo, separators=(",", ":"), allow_nan=False) for ipo in payload["ipos"]]
     text = (
-        "window.SCORECARD = " + json.dumps(head, indent=1, allow_nan=False)[:-2]
+        "window.SCORECARD = " + compact[:-2]
         + ',\n "ipos": [\n' + ",\n".join(lines) + "\n ]\n};\n"
     )
     SITE_DATA_FILE.parent.mkdir(exist_ok=True)
@@ -415,13 +512,13 @@ def main(argv=None) -> int:
                     raise BuildError(f"Yahoo returned no prices for {ipo['ticker']}")
                 result = ipo_returns(ipo["ticker"], ipo["ipo_price"], stock=stock, index=index)
                 result.pop("ticker", None)
-                paths[ipo["ticker"]] = (result.pop("path"), result.pop("index_path"))
+                paths[ipo["ticker"]] = (result.pop("path"), result.pop("index_path"), result.pop("traded"))
                 row.update(result)
                 # We use Yahoo's first trading day as the listing date.
                 row["listing_note"] = listing_note(ipo, row["listing_date"])
                 row["problem"] = sanity_problem(row)
             rows.append(row)
-    except BuildError as error:
+    except (BuildError, PriceError) as error:
         print(f"BUILD STOPPED: {error}")
         return 1
 
@@ -451,8 +548,16 @@ def main(argv=None) -> int:
     # pandas turns a missing number into NaN. The page wants null.
     page_rows = []
     for row in json.loads(clean.to_json(orient="records")):
-        row["path"], row["index_path"] = paths[row["ticker"]]
+        row["path"], row["index_path"], row["traded"] = paths[row["ticker"]]
         page_rows.append(page_row(row, prices_to))
+
+    changed = ledger_problems(page_rows, read_ledger())
+    if changed:
+        print("BUILD STOPPED: the first days saved by an earlier run no longer agree.")
+        for problem in changed:
+            print(f"  {problem}")
+        print(f"  If the new values are right, correct {LEDGER_FILE.name} by hand and run again.")
+        return 1
 
     by_year = []
     for year, group in scorecard.groupby("year"):
@@ -467,6 +572,8 @@ def main(argv=None) -> int:
         "built": datetime.now(JAKARTA).date().isoformat(),
         "prices_to": prices_to.date().isoformat(),
         "horizons": [{"key": key, "label": HORIZON_LABELS[key], "days": days} for key, days in HORIZONS.items()],
+        "later_horizons": [{"key": key, "label": HORIZON_LABELS[key], "days": days}
+                           for key, days in LATER_HORIZONS.items()],
         "path_days": PATH_DAYS,
         "coverage": {
             "listed": int(len(scorecard)),
@@ -481,15 +588,19 @@ def main(argv=None) -> int:
             "last_listing": max(row["listing_date"] for row in page_rows),
             "by_year": by_year,
         },
+        "market": market_summary(index, f"{int(scorecard['year'].min())}-01-01"),
         "sources": sources[["year", "publication", "note"]].to_dict("records"),
         "summary": build_summary(page_rows),
         "ipos": page_rows,
     }
-    # Both files are written last, so a run that fails leaves the old ones alone.
+    # Every file is written last, so a run that fails leaves the old ones alone.
+    write_ledger(page_rows)
     scorecard.to_csv(SCORECARD_FILE, index=False)
+    SITE_TABLE_FILE.parent.mkdir(exist_ok=True)
+    shutil.copyfile(SCORECARD_FILE, SITE_TABLE_FILE)
     write_site_data(payload)
     print(f"Prices run to {payload['prices_to']}.")
-    print(f"Wrote {SCORECARD_FILE.name} and site/{SITE_DATA_FILE.name}")
+    print(f"Wrote {SCORECARD_FILE.name}, site/{SITE_TABLE_FILE.name} and site/{SITE_DATA_FILE.name}")
     return 0
 
 

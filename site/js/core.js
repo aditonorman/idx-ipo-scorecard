@@ -5,6 +5,8 @@
 
   const data = window.SCORECARD;
   if (!data) {
+    // Nothing can be drawn, so nothing should wait for the motion script either.
+    document.documentElement.classList.remove("motion");
     document.getElementById("main").textContent = "The data file did not load. Please refresh the page.";
     return;
   }
@@ -16,6 +18,7 @@
   const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
     "October", "November", "December"];
   const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+  const REDRAW_WAIT_MS = 120;
 
   // ---------- Numbers and dates ----------
 
@@ -50,9 +53,10 @@
     worth(value) {
       return value == null ? "n/a" : "Rp " + grouped(Math.round(value * 100), 0);
     },
-    /** Money raised, given in billions of rupiah. */
+    /** An amount of money, given in billions of rupiah. Under a billion it is written in millions. */
     money(billions) {
       if (billions == null) return "n/a";
+      if (billions < 1) return "Rp " + grouped(Math.round(billions * 1000), 0) + " mn";
       if (billions >= 1000) return "Rp " + grouped(billions / 1000, 1) + " tn";
       if (billions >= 100) return "Rp " + grouped(Math.round(billions), 0) + " bn";
       return "Rp " + grouped(billions, 1) + " bn";
@@ -80,6 +84,10 @@
       const size = grouped(Math.abs(value) * 100, 1) + "%";
       if (Number(size.replace("%", "")) === 0) return "unchanged";
       return (value > 0 ? "up " : "down ") + size;
+    },
+    /** A 95% range, such as "36% to 48%". `one` formats each end. */
+    range(low, high, one) {
+      return low == null || high == null ? "n/a" : one(low) + " to " + one(high);
     },
     /** "a, b and c" */
     list(items) {
@@ -134,17 +142,28 @@
   }
 
   /** Redraw a figure whenever its width changes. Returns the observer.
-      Each drawing is announced to the motion script, when there is one, so it can bring the marks in. */
-  function watch(host, draw) {
+      A figure whose height is set by the screen, not by its own drawing, passes `tall` and is redrawn for that too.
+      Each drawing is noted, and announced to the motion script once there is one, so it can bring the marks in. */
+  function watch(host, draw, tall) {
     let last = 0;
+    let waiting = 0;
     const run = () => {
+      waiting = 0;
       const width = Math.round(host.clientWidth);
-      if (!width || width === last) return;
-      last = width;
+      const size = tall ? width + "x" + Math.round(host.clientHeight) : width;
+      if (!width || size === last) return;
+      last = size;
       draw(width);
+      window.IPO.charts.add(host);
       if (window.IPO.motion) window.IPO.motion.drawn(host);
     };
-    const observer = new ResizeObserver(run);
+    // The first drawing is immediate. While a window is being dragged to a new size, the
+    // redraws wait until it rests, so a chart is not rebuilt on every pixel of the drag.
+    const observer = new ResizeObserver(() => {
+      if (!last) return run();
+      clearTimeout(waiting);
+      waiting = setTimeout(run, REDRAW_WAIT_MS);
+    });
     observer.observe(host);
     run();
     return observer;
@@ -159,8 +178,21 @@
   // ---------- Tooltip ----------
 
   const tip = document.getElementById("tooltip");
+  let tipQueued = null;
 
+  /** Show the tooltip at the pointer. A fast pointer asks many times a frame, so only the last one is drawn. */
   function showTip(event, content) {
+    const first = !tipQueued;
+    tipQueued = { x: event.clientX, y: event.clientY, content };
+    if (first) requestAnimationFrame(drawTip);
+  }
+
+  function drawTip() {
+    const queued = tipQueued;
+    tipQueued = null;
+    if (!queued) return;
+    const { content } = queued;
+    const event = { clientX: queued.x, clientY: queued.y };
     const parts = [];
     if (content.title) parts.push(el("div", { class: "t-title", text: content.title }));
     if (content.sub) parts.push(el("div", { class: "t-sub", text: content.sub }));
@@ -179,6 +211,7 @@
   }
 
   function hideTip() {
+    tipQueued = null;
     tip.classList.remove("on");
   }
 
@@ -222,7 +255,18 @@
     horizons: data.horizons,
     days: data.path_days,
     steps: [...data.horizons.map((item) => ({ key: item.key, label: item.label })), { key: "latest", label: "Now" }],
-    MINUS,
+    // The scoreboard and the company record also carry the longer waits, which fewer IPOs are old enough for.
+    boardSteps: [
+      ...data.horizons.map((item) => ({ key: item.key, label: item.label })),
+      ...(data.later_horizons || []).map((item) => ({ key: item.key, label: item.label, later: true })),
+      { key: "latest", label: "Now" },
+    ],
+    // Seconds each IPO gets on the moving ticker, so the tape passes at reading speed whatever its length.
+    TAPE_SECONDS_EACH: 1.5,
+    // Every figure drawn so far. The motion script is fetched after the page is drawn and starts from this list.
+    charts: new Set(),
+    // page.js sets this once the whole page is drawn.
+    ready: false,
     format,
     sideOf,
     el,

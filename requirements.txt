@@ -1,6 +1,7 @@
 # What the build and the tests need.
 numpy~=2.5
 pandas~=3.1
-# Not pinned to one release: when Yahoo changes its service, the fix arrives as a new yfinance release.
-yfinance>=1.8
+# Any 1.x release from 1.8 on. When Yahoo changes its service the fix arrives as a new release,
+# so the patch is not pinned. A 2.0 could change the calls the build makes, so it is not taken unseen.
+yfinance~=1.8
 pytest~=9.2

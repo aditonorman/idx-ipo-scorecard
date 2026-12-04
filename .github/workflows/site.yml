@@ -55,13 +55,13 @@ jobs:
       - name: Commit the refreshed data
         if: github.event_name != 'push'
         run: |
-          if git diff --quiet -- site/data.js data/scorecard.csv data/tickers.csv; then
+          git add site/data.js site/scorecard.csv data/scorecard.csv data/first_days.csv data/tickers.csv
+          if git diff --cached --quiet; then
             echo "The data did not change."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data.js data/scorecard.csv data/tickers.csv
           git commit -m "Refresh prices to $(TZ=Asia/Jakarta date +%F)"
           git push
 

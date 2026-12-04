@@ -5,12 +5,14 @@
   const IPO = window.IPO;
   if (!IPO) return;
 
-  const { data, summary, ipos, byTicker, horizons, days, steps, format, el, watch, tip, hideTip } = IPO;
-  const { pct, points, share, rupiah, worth, money, count, date, word, upDown, list } = format;
+  const { data, summary, ipos, byTicker, horizons, days, steps, boardSteps, format, el, watch, tip, hideTip } = IPO;
+  const { pct, points, share, rupiah, worth, money, count, date, word, upDown, list, range } = format;
   const coverage = data.coverage;
 
-  // Where the code lives. Left empty until the repository is public.
-  const REPO_URL = "";
+  // Where the code lives.
+  const REPO_URL = "https://github.com/aditonorman/idx-ipo-scorecard";
+  const FULL_SCALE_LINE = 3; // the sorted bars of exhibit 7 stop at +300%
+  const PAGE_ROWS = 40;      // rows the list of every IPO shows at a time
 
   const $ = (id) => document.getElementById(id);
 
@@ -37,14 +39,9 @@
   ];
   const OUTCOME_OF = {};
   for (const outcome of OUTCOMES) for (const key of outcome.from) OUTCOME_OF[key] = outcome;
-  const OUTCOME_TEXT = {
-    ceiling: "Closed at the ceiling",
-    ceiling_10: "Closed at the +10% ceiling",
-    up: "Rose, below the ceiling",
-    flat: "Unchanged",
-    down: "Fell, above the floor",
-    floor: "Closed at the floor",
-  };
+  const outcomeText = (key) => (key === "ceiling_10" ? "Closed at the +10% ceiling" : OUTCOME_OF[key].label);
+  // One letter beside each first-day return, so the outcome does not rest on colour alone.
+  const OUTCOME_LETTER = { ceiling: "C", ceiling_10: "C", up: "", flat: "", down: "", floor: "F" };
 
   function headRow(labels) {
     return el("thead", null, el("tr", null, labels.map((label) =>
@@ -58,7 +55,6 @@
     const year = summary.measures.year_1;
     fill("prices_to", date(data.prices_to));
     fill("built", date(data.built));
-    fill("span_years", coverage.by_year[0].year + " to " + coverage.by_year[coverage.by_year.length - 1].year);
     fill("span_listing", format.monthYear(coverage.first_listing) + " to " + format.monthYear(coverage.last_listing));
     fill("listed", count(coverage.listed));
     fill("measured", count(coverage.measured));
@@ -93,52 +89,74 @@
     fill("path_q1_end", worth(path.q1[end]));
     fill("path_q3_end", worth(path.q3[end]));
 
-    // Exhibit 4
-    fill("fc_y1_median", pct(summary.from_first_close.year_1.median));
-    fill("fc_y1_share", share(summary.from_first_close.year_1.share_up));
+    // Exhibit 4: when the year's best close came.
+    const high = summary.high;
+    fill("high_n", count(high.n));
+    fill("high_median_day", count(Math.round(high.median_day)));
+    fill("high_day_one", count(high.on_day_one));
+    fill("high_fall", share(-high.median_fall));
+    fill("high_below", count(high.ever_below));
+    fill("high_below_day", count(Math.round(high.median_first_below_day)));
+    fill("liq_n", count(summary.liquidity.n));
 
     // Exhibit 5
-    const groups = Object.fromEntries(summary.groups.day_one.map((group) => [group.key, group]));
-    const weak = ipos.filter((ipo) => ipo.group === "down" && ipo.year_1 != null);
-    fill("cold_n", count(weak.length));
-    fill("cold_lower", count(weak.filter((ipo) => ipo.year_1 < ipo.day_1).length));
-    fill("cold_y1", upDown(groups.down.stats.year_1.median));
-    fill("hot_y1", pct(groups.ceiling.stats.year_1.median));
+    const free = summary.free_close.measures.year_1;
+    fill("fc_y1_median", pct(summary.from_first_close.year_1.median));
+    fill("fc_y1_share", share(summary.from_first_close.year_1.share_up));
+    fill("free_y1_median", pct(free.median));
+    fill("free_y1_share", share(free.share_up));
 
     // Exhibit 6
+    const groups = Object.fromEntries(summary.groups.day_one.map((group) => [group.key, group]));
+    fill("cold_n", count(groups.down.stats.year_1.n));
+    fill("cold_y1", upDown(groups.down.stats.year_1.median));
+    fill("cold_free", upDown(groups.down.after_free.median));
+    fill("hot_free", upDown(groups.ceiling.after_free.median));
+
+    // Exhibit 7
     fill("skew_mean", pct(summary.skew.mean));
     fill("skew_median", pct(summary.skew.median));
     fill("skew_trim", pct(summary.skew.mean_without_best_10));
     fill("skew_doubled", count(summary.skew.doubled));
     fill("skew_halved", count(summary.skew.halved));
 
-    // Exhibit 7
-    const sizes = summary.groups.size;
-    const smallest = sizes[0].stats.year_1;
-    const best = sizes.filter((group) => group.stats.year_1.n >= 10)
-      .sort((a, b) => b.stats.year_1.share_up - a.stats.year_1.share_up)[0];
+    // Exhibit 8
+    const smallest = summary.groups.size[0].stats.year_1;
+    const bands = summary.groups.price;
     fill("small_n", count(smallest.n));
     fill("small_share", share(smallest.share_up));
-    fill("best_size_label", best.label.startsWith("Rp") ? best.label : best.label.charAt(0).toLowerCase() + best.label.slice(1));
-    fill("best_size_share", share(best.stats.year_1.share_up));
+    fill("cheap_share", share(bands[0].stats.year_1.share_up));
+    fill("dear_share", share(bands[bands.length - 1].stats.year_1.share_up));
 
-    // Exhibit 8
-    const years = summary.groups.year.filter((group) => group.stats.year_1.n >= 10);
-    const worst = years.slice().sort((a, b) => a.stats.year_1.median - b.stats.year_1.median).slice(0, 2)
+    // Exhibit 9: by the year the shares began trading.
+    const classes = summary.groups.listed;
+    const ranked = classes.filter((group) => group.stats.year_1.n >= 10);
+    const worst = ranked.slice().sort((a, b) => a.stats.year_1.median - b.stats.year_1.median).slice(0, 2)
       .map((group) => group.key).sort();
     fill("worst_years", list(worst.map(String)));
-    const busiest = coverage.by_year.slice().sort((a, b) => b.listed - a.listed)[0];
-    const busiestStats = summary.groups.year.find((group) => group.key === busiest.year);
-    fill("busiest_year", String(busiest.year));
-    fill("busiest_count", count(busiest.listed));
-    fill("busiest_y1", busiestStats ? upDown(busiestStats.stats.year_1.median) : "n/a");
+    const busiest = classes.slice().sort((a, b) => b.n - a.n)[0];
+    fill("busiest_year", String(busiest.key));
+    fill("busiest_count", count(busiest.n));
+    fill("busiest_y1", upDown(busiest.stats.year_1.median));
 
-    // Exhibit 9
-    const largest = summary.largest.map((ticker) => byTicker.get(ticker));
-    const raised = largest.reduce((total, ipo) => total + ipo.raised, 0);
-    fill("big_below", word(largest.filter((ipo) => ipo.latest != null && ipo.latest < 0).length, true));
-    fill("big_raised", money(raised));
-    fill("big_share", share(raised / coverage.raised_idr_bn));
+    // Exhibit 10
+    const big = summary.largest_money;
+    fill("big_below", word(big.below, true));
+    fill("big_below_word", word(big.below));
+    fill("big_raised", money(big.raised_idr_bn));
+    fill("big_share", share(big.raised_idr_bn / coverage.raised_idr_bn));
+    fill("big_worth", money(big.worth_idr_bn));
+    fill("big_below_share", share(big.below_share_of_money));
+
+    // In short
+    const later = boardSteps.filter((step) => step.later).map((step) => summary.measures[step.key]).filter((stats) => stats.n);
+    fill("take_year", share(year.share_up));
+    // When the later shares round to the same number, it is said once.
+    const laterShares = later.map((stats) => share(stats.share_up));
+    const sameShare = laterShares.length > 1 && new Set(laterShares).size === 1;
+    fill("take_later", sameShare ? laterShares[0] + (laterShares.length === 2 ? " both times" : " each time") : list(laterShares));
+    fill("take_money", pct(summary.money.change));
+    fill("take_money_index", pct(summary.money.index_change));
   }
 
   // ---------- Ticker tape ----------
@@ -150,7 +168,7 @@
     const item = (ipo) => el("button", { type: "button", tabindex: "-1", onclick: () => openPanel(ipo.ticker) },
       el("b", { text: ipo.ticker }), el("i", { class: IPO.sideOf(ipo.latest) }), pct(ipo.latest, 0));
     run.append(...rows.map(item), ...rows.map(item));
-    run.style.setProperty("--tape-time", Math.round(rows.length * 1.5) + "s");
+    run.style.setProperty("--tape-time", Math.round(rows.length * IPO.TAPE_SECONDS_EACH) + "s");
 
     // The tape moves for as long as the page is open, so it can be stopped.
     const band = $("tape");
@@ -158,7 +176,6 @@
     toggle.addEventListener("click", () => {
       const paused = band.classList.toggle("paused");
       toggle.setAttribute("aria-pressed", String(paused));
-      toggle.setAttribute("aria-label", paused ? "Start the moving ticker" : "Pause the moving ticker");
     });
   }
 
@@ -166,18 +183,33 @@
 
   function board() {
     const body = document.querySelector("#board tbody");
-    for (const step of steps) {
+    for (const step of boardSteps) {
       const stats = summary.measures[step.key];
-      body.append(el("tr", null,
+      if (!stats || !stats.n) continue;
+      body.append(el("tr", { class: step.later ? "later" : null },
         el("th", { scope: "row", text: step.label }),
-        el("td", { title: `${stats.up} of ${stats.n} IPOs` },
+        el("td", null,
           el("div", { class: "share" },
             el("div", { class: "sharebar", "aria-hidden": "true" },
               el("i", { style: { width: (stats.share_up * 100).toFixed(1) + "%" } }), el("i")),
-            el("span", { text: share(stats.share_up) }))),
-        el("td", { text: pct(stats.median) }),
+            el("span", { text: share(stats.share_up) }),
+            el("small", { text: `${count(stats.up)} of ${count(stats.n)}` }))),
+        el("td", null, pct(stats.median),
+          el("small", { class: "only-xs", text: points(stats.median_vs_index) + " vs IHSG" })),
         el("td", { class: "hide-xs", text: points(stats.median_vs_index) })));
     }
+
+    const year = summary.measures.year_1;
+    $("board-range").textContent =
+      `Each figure is an estimate. With ${count(year.n)} IPOs, the one-year median of ${pct(year.median)} has a 95% range of ` +
+      `${range(year.median_low, year.median_high, pct)}, and the share above the IPO price a range of ` +
+      `${range(year.share_low, year.share_high, share)}.`;
+    const market = data.market;
+    const now = summary.measures.latest;
+    const level = Math.abs(now.median_vs_index) < 0.01 ? "level with it" : points(now.median_vs_index) + " against it";
+    $("board-market").textContent =
+      `"Now" is read in a fallen market. The IHSG closed at ${count(Math.round(market.last))} on ${date(market.last_date)}, ` +
+      `${share(-market.from_high)} below its high of ${date(market.high_date)}. The typical IPO is ${level}.`;
   }
 
   // ---------- Exhibit 1: the scroll story ----------
@@ -187,15 +219,6 @@
     const list = $("dots-story");
     const scrolly = $("dots-scrolly");
     const floor = summary.price_floor;
-    const lead = {
-      day_1: "closed their first day above the IPO price.",
-      week_1: "were above the IPO price a week after listing.",
-      month_1: "were above the IPO price a month after listing.",
-      month_3: "were above the IPO price three months after listing.",
-      month_6: "were above the IPO price six months after listing.",
-      year_1: "were above the IPO price a year after listing.",
-      latest: "are above the IPO price at the latest close.",
-    };
     const items = new Map();
     const numbers = new Map();
     let shown = null;
@@ -208,7 +231,7 @@
       const item = el("li", null,
         el("p", { class: "step-when", text: step.label }),
         el("p", { class: "step-num led", text: share(stats.share_up) }),
-        el("p", { class: "step-text", text: `of ${count(stats.n)} IPOs ${lead[step.key]}` }),
+        el("p", { class: "step-text", text: `of ${count(stats.n)} IPOs ${IPO.DOT_PHRASES[step.key]}.` }),
         el("p", { class: "step-text", text: more }));
       item.dataset.step = step.key;
       items.set(step.key, item);
@@ -217,12 +240,14 @@
     }
 
     const active = () => getComputedStyle(list).display !== "none";
+    let held = null; // set by the motion script while it holds the chart and steps it by scroll
     const chart = IPO.dotField($("fig-dots"), {
       steps: $("dots-steps"),
       play: $("dots-play"),
       big: $("dots-big"),
       label: $("dots-label"),
       minor: $("dots-minor"),
+      said: $("dots-said"),
       onPick: openPanel,
       onStep(key) {
         items.forEach((item, name) => item.classList.toggle("on", name === key));
@@ -233,11 +258,21 @@
         shown = key;
       },
       jump(key) {
+        if (held) return held(key);
         if (!active()) return false;
-        items.get(key).scrollIntoView({ block: "center", behavior: "smooth" });
+        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        items.get(key).scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
         return true;
       },
     });
+
+    // In a window too small for the two columns, the motion script holds the chart and steps it by scroll.
+    IPO.story = {
+      keys: steps.map((step) => step.key),
+      active,
+      show: (key) => chart.show(key),
+      hold: (jump) => (held = jump || null),
+    };
 
     // The chart stays in the middle of the screen while the steps pass. Its height feeds the CSS.
     const stage = scrolly.querySelector(".scrolly-stage");
@@ -251,13 +286,13 @@
       for (const entry of entries) if (entry.isIntersecting) chart.show(entry.target.dataset.step);
     }, { rootMargin: "-46% 0px -46% 0px" });
     items.forEach((item) => watcher.observe(item));
-    scrolly.classList.add("ready");
   }
 
   // ---------- Motion ----------
 
-  /** The reading bar, then the motion script. Everything on the page is in place before this runs.
-      The motion script (js/motion.js, GSAP) only decides how it arrives, and it may decline. */
+  /** The reading bar. Then the page says it is drawn, which is what the motion script waits for.
+      That script (js/motion.js, with GSAP) is fetched after this one, and only for readers who get motion.
+      It decides how things arrive, and it may decline. */
   function motion() {
     const bar = document.querySelector(".progress");
     let queued = false;
@@ -273,9 +308,25 @@
       }
     }, { passive: true });
     read();
+    IPO.ready = true;
+  }
 
-    // If the motion script is missing or declines, take the "motion" mark off so nothing waits for it.
-    if (!IPO.motion || !IPO.motion.start()) document.documentElement.classList.remove("motion");
+  /** The menu on narrow screens closes once a section has been chosen, and when the reader clicks away. */
+  function menu() {
+    const box = $("menu");
+    if (!box) return;
+    box.addEventListener("click", (event) => {
+      if (event.target.closest("a")) box.open = false;
+    });
+    document.addEventListener("click", (event) => {
+      if (box.open && !box.contains(event.target)) box.open = false;
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && box.open) {
+        box.open = false;
+        box.querySelector("summary").focus();
+      }
+    });
   }
 
   // ---------- Exhibit 2 ----------
@@ -330,7 +381,50 @@
     }
   }
 
-  // ---------- Exhibits 3 to 5 ----------
+  /** Shares traded on day one for every 100 sold in the IPO, by how the day ended. */
+  function turnover() {
+    const rows = summary.turnover.filter((row) => row.n);
+    const host = $("fig-turnover");
+    if (!rows.length) return;
+    const longest = Math.max(...rows.map((row) => row.q3));
+    const per100 = (value) => count(Math.round(value * 100));
+    for (const row of rows) {
+      host.append(
+        el("div", { class: "name" }, el("span", { text: row.label }), el("small", { text: count(row.n) + " IPOs" })),
+        el("div", { class: "track" },
+          el("div", { class: "rail" },
+            el("div", { class: "bar " + row.key, style: { "--share": (row.median / longest).toFixed(4) } }),
+            el("i", { class: "spread", style: { left: ((row.q1 / longest) * 100).toFixed(2) + "%", width: (((row.q3 - row.q1) / longest) * 100).toFixed(2) + "%" } })),
+          el("span", { class: "value" }, per100(row.median),
+            el("small", { text: `middle half ${per100(row.q1)} to ${per100(row.q3)}` }))));
+    }
+    const ceiling = rows.find((row) => row.key === "ceiling");
+    const rose = rows.find((row) => row.key === "up");
+    $("note-turnover").textContent = ceiling && rose
+      ? `At a ceiling close buyers queue at the limit and few holders sell: ${per100(ceiling.median)} shares changed hands for every 100 sold in the IPO. ` +
+        `On a day that rose without reaching the ceiling it was ${per100(rose.median)}. Volume: Yahoo Finance.`
+      : "";
+  }
+
+  // ---------- Exhibit 4 ----------
+
+  function highs() {
+    const host = $("fig-high");
+    watch(host, (width) => IPO.highChart(host, width, openPanel));
+
+    const liquidity = summary.liquidity;
+    if (!liquidity.n) return;
+    const bars = $("fig-liquidity");
+    watch(bars, (width) => IPO.monthBars(bars, width));
+    const last = liquidity.thin.length - 1;
+    const thin = money(liquidity.thin_idr_bn);
+    $("note-liquidity").textContent =
+      `In the first month ${liquidity.thin[0] ? count(liquidity.thin[0]) : "none"} of these IPOs traded less than ${thin} on a typical day. ` +
+      `By month ${word(last + 1)} it was ${count(liquidity.thin[last])}, or ${share(liquidity.thin[last] / liquidity.n)}. ` +
+      "A month is 30 days. Value traded is the closing price times the day's volume, from Yahoo Finance.";
+  }
+
+  // ---------- Exhibits 3, 5 and 6 ----------
 
   function fade() {
     const path = summary.path;
@@ -365,17 +459,22 @@
     watch(host, (width) => IPO.flipChart(host, width));
 
     const table = $("table-flip");
-    table.append(headRow(["Held for", "From the IPO price", "Above the IPO price", "From the first close", "Above the first close"]));
+    table.append(headRow(["Held for", "From the IPO price", "Above the IPO price", "From the first close", "Above the first close",
+      "From the first close below the ceiling", "Above it"]));
     const body = el("tbody");
-    for (const step of steps) {
+    for (const step of boardSteps) {
       const fromIpo = summary.measures[step.key];
       const fromClose = summary.from_first_close[step.key];
+      const fromFree = summary.free_close.measures[step.key];
+      if (!fromIpo.n) continue;
       body.append(el("tr", null,
         el("th", { scope: "row", text: step.label }),
         el("td", { text: pct(fromIpo.median) }),
         el("td", { text: share(fromIpo.share_up) }),
-        el("td", { text: fromClose ? pct(fromClose.median) : "n/a" }),
-        el("td", { text: fromClose ? share(fromClose.share_up) : "n/a" })));
+        el("td", { text: fromClose ? pct(fromClose.median) : "" }),
+        el("td", { text: fromClose ? share(fromClose.share_up) : "" }),
+        el("td", { text: fromFree ? pct(fromFree.median) : "" }),
+        el("td", { text: fromFree ? share(fromFree.share_up) : "" })));
     }
     table.append(body);
   }
@@ -390,7 +489,8 @@
       const chart = el("div");
       host.append(el("div", null,
         el("p", { class: "figure-title", text: group.label }),
-        el("p", { class: "figure-sub", text: `${group.path_n} IPOs. ${share(stats.share_up)} above the IPO price after a year.` }),
+        el("p", { class: "figure-sub" }, `${group.path_n} IPOs. ${share(stats.share_up)} above the IPO price after a year. `,
+          el("b", { text: `Bought after day one: ${pct(group.after_free.median)}.` })),
         chart));
       watch(chart, (width) => IPO.pathChart(chart, width, {
         main: group.path.median,
@@ -402,74 +502,117 @@
     }
   }
 
-  // ---------- Exhibits 6 and 7 ----------
+  // ---------- Exhibits 7 and 8 ----------
 
   function skew() {
     const host = $("fig-skew");
     watch(host, (width) => IPO.skewChart(host, width, openPanel));
-    const off = ipos.filter((ipo) => ipo.year_1 > 3).sort((a, b) => b.year_1 - a.year_1);
+    const off = ipos.filter((ipo) => ipo.year_1 > FULL_SCALE_LINE).sort((a, b) => b.year_1 - a.year_1);
     $("note-skew").textContent = off.length
-      ? "Bars stop at +300% so the rest stay readable. Above that: " + off.map((ipo) => `${ipo.ticker} ${pct(ipo.year_1, 0)}`).join(", ") + "."
+      ? `Bars stop at ${pct(FULL_SCALE_LINE, 0)} so the rest stay readable. Above that: ` + off.map((ipo) => `${ipo.ticker} ${pct(ipo.year_1, 0)}`).join(", ") + "."
       : "";
+  }
+
+  /** A share with its 95% range beside it, for a table cell. */
+  function shareCell(stats) {
+    if (!stats.n) return el("td", { class: "muted", text: "too early" });
+    return el("td", null, share(stats.share_up),
+      el("span", { class: "muted", text: ` (${range(stats.share_low, stats.share_high, share)})` }));
   }
 
   function sizes() {
     const host = $("fig-size");
-    watch(host, (width) => IPO.sizeChart(host, width, openPanel));
-    const floor = summary.price_floor;
-    $("note-size").textContent =
-      `The column of dots at 0.5\u00d7 is a price floor. Until 28 September 2026 no share could trade below ${rupiah(floor.price)} on the ` +
-      `regular market. ${floor.at_floor} IPOs sat exactly at ${rupiah(floor.price)} a year after listing, ${floor.at_floor_priced_at_twice} of them ` +
-      `sold at ${rupiah(floor.price * 2)}. ${floor.below_now} now trade below ${rupiah(floor.price)}.`;
-
+    const WAYS = {
+      size: { tab: "By money raised", first: "Money raised", title: "Value after one year as a multiple of the IPO price, by money raised" },
+      price: { tab: "By IPO price", first: "IPO price", title: "Value after one year as a multiple of the IPO price, by the IPO price itself" },
+    };
+    let by = "size";
+    let width = 0;
     const table = $("table-size");
-    table.append(headRow(["Money raised", "IPOs", "Raised in all", "Day 1 median", "Above the IPO price after 1 year", "1 year median", "Now median"]));
-    const body = el("tbody");
-    for (const group of summary.groups.size) {
-      body.append(el("tr", null,
-        el("th", { scope: "row", text: group.label }),
-        el("td", { text: count(group.n) }),
-        el("td", { text: money(group.raised_idr_bn) }),
-        el("td", { text: pct(group.stats.day_1.median) }),
-        el("td", { text: share(group.stats.year_1.share_up) }),
-        el("td", { text: pct(group.stats.year_1.median) }),
-        el("td", { text: pct(group.stats.latest.median) })));
+
+    function tabulate() {
+      const body = el("tbody");
+      for (const group of summary.groups[by]) {
+        body.append(el("tr", null,
+          el("th", { scope: "row", text: group.label }),
+          el("td", { text: count(group.n) }),
+          el("td", { text: money(group.raised_idr_bn) }),
+          el("td", { text: pct(group.stats.day_1.median) }),
+          shareCell(group.stats.year_1),
+          el("td", { text: pct(group.stats.year_1.median) }),
+          el("td", { text: pct(group.stats.latest.median) })));
+      }
+      table.replaceChildren(
+        headRow([WAYS[by].first, "IPOs", "Raised in all", "Day 1 median", "Above the IPO price after 1 year (95% range)", "1 year median", "Now median"]),
+        body);
     }
-    table.append(body);
+
+    const tabs = Object.entries(WAYS).map(([key, way]) => el("button", {
+      type: "button",
+      "aria-pressed": String(key === by),
+      text: way.tab,
+      onclick: () => {
+        if (by === key) return;
+        by = key;
+        tabs.forEach((tab, position) => tab.setAttribute("aria-pressed", String(Object.keys(WAYS)[position] === by)));
+        $("size-title").textContent = WAYS[by].title;
+        tabulate();
+        if (width) {
+          IPO.sizeChart(host, width, openPanel, by);
+          if (IPO.motion) IPO.motion.drawn(host);
+        }
+      },
+    }));
+    $("size-by").append(...tabs);
+    watch(host, (current) => IPO.sizeChart(host, (width = current), openPanel, by));
+    tabulate();
+
+    const floor = summary.price_floor;
+    $("note-size").textContent = floor && floor.price
+      ? `The column of dots at 0.5× is a price floor. Until 28 September 2026 no share could trade below ${rupiah(floor.price)} on the ` +
+        `regular market. ${floor.at_floor} IPOs sat exactly at ${rupiah(floor.price)} a year after listing, ${floor.at_floor_priced_at_twice} of them ` +
+        `sold at ${rupiah(floor.price * 2)}. ${floor.below_now} now trade below ${rupiah(floor.price)}.`
+      : "";
   }
 
-  // ---------- Exhibit 8 ----------
+  // ---------- Exhibit 9 ----------
 
   function vintages() {
     const chart = $("fig-timeline");
     watch(chart, (width) => IPO.timeline(chart, width, openPanel));
 
     const table = $("table-vintages");
-    table.append(headRow(["Year", "IPOs cleared", ["Measured", "hide-m"], ["Raised", "hide-s"], ["Day 1 median", "hide-m"],
-      "Above the IPO price after 1 year", "1 year median", ["Now median", "hide-s"], ["First year, median", "hide-s"]]));
-    const most = Math.max(...coverage.by_year.map((year) => year.listed));
+    table.setAttribute("aria-label", "Each year's IPOs, by the year the shares began trading");
+    table.append(headRow(["Year listed", "IPOs measured", ["Raised", "hide-s"], ["Day 1 median", "hide-m"],
+      "Above the IPO price after 1 year (95% range)", "1 year median", ["Now median", "hide-s"], ["First year, median", "hide-s"]]));
+    const classes = summary.groups.listed;
+    const most = Math.max(...classes.map((group) => group.n));
     const body = el("tbody");
-    for (const year of coverage.by_year) {
-      const group = summary.groups.year.find((item) => item.key === year.year);
-      const stats = group ? group.stats : null;
-      const tooEarly = !stats || !stats.year_1.n;
+    for (const group of classes) {
+      const stats = group.stats;
+      const tooEarly = !stats.year_1.n;
       body.append(el("tr", null,
-        el("th", { scope: "row", text: String(year.year) }),
-        el("td", null, el("span", { class: "countbar" }, el("span", { text: String(year.listed) }),
-          el("i", { style: { width: ((year.listed / most) * 70).toFixed(0) + "px" } }))),
-        el("td", { class: "hide-m", text: String(year.measured) }),
-        el("td", { class: "hide-s", text: money(year.raised_idr_bn) }),
-        el("td", { class: "hide-m", text: stats ? pct(stats.day_1.median) : "n/a" }),
-        el("td", { class: tooEarly ? "muted" : null, text: tooEarly ? "too early" : share(stats.year_1.share_up) }),
+        el("th", { scope: "row", text: yearName(group.key) }),
+        el("td", null, el("span", { class: "countbar" }, el("span", { text: String(group.n) }),
+          el("i", { style: { width: ((group.n / most) * 70).toFixed(0) + "px" } }))),
+        el("td", { class: "hide-s", text: money(group.raised_idr_bn) }),
+        el("td", { class: "hide-m", text: pct(stats.day_1.median) }),
+        shareCell(stats.year_1),
         el("td", null, tooEarly ? el("span", { class: "muted", text: "too early" }) : IPO.cellBar(stats.year_1.median, 0.5)),
-        el("td", { class: "hide-s" }, stats ? IPO.cellBar(stats.latest.median, 0.5) : "n/a"),
-        el("td", { class: "spark hide-s" }, group && group.path ? IPO.sparkline(group.path.median) : null)));
+        el("td", { class: "hide-s" }, IPO.cellBar(stats.latest.median, 0.5)),
+        el("td", { class: "spark hide-s" }, group.path ? IPO.sparkline(group.path.median) : null)));
     }
     table.append(body);
   }
 
-  /** One card per year: how many IPOs, what they raised and where the crowd stood a year later.
-      The row scrolls sideways on its own. With motion on, the scroll walks through it. */
+  /** The first year on record is a part-year, and says so. */
+  function yearName(year) {
+    const first = coverage.first_listing;
+    return year === Number(first.slice(0, 4)) && first.slice(5, 7) !== "01"
+      ? `${year}, from ${format.monthYear(first).split(" ")[0]}`
+      : String(year);
+  }
+
   /** A year's median path, drawn large for its card: Rp 100 at the IPO price through the first year. */
   function yearPath(values) {
     const width = 320;
@@ -484,38 +627,43 @@
     let d = "";
     shown.forEach((value, position) => (d += (position ? "L" : "M") + x(position).toFixed(1) + "," + y(value).toFixed(1)));
     const last = shown[end];
-    return IPO.svg("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Rp 100 in the median IPO of the year was worth ${worth(last)} at the end of the line.` },
+    return IPO.svg("svg", { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "xMinYMax meet", role: "img", "aria-label": `Rp 100 in the median IPO of the year was worth ${worth(last)} at the end of the line.` },
       IPO.svg("line", { class: "axis", x1: 0, x2: width - 56, y1: y(1), y2: y(1) }),
       IPO.svg("path", { class: "trace", d }),
       IPO.svg("circle", { cx: x(end), cy: y(last), r: 3.6 }),
       IPO.svg("text", { x: x(end) + 9, y: y(last) + 4.5, text: worth(last) }));
   }
 
+  /** One card per year: how many IPOs listed, what they raised and where the crowd stood a year later.
+      The row scrolls sideways on its own. With motion on, the scroll walks through it. */
   function years() {
     const track = $("years-track");
     if (!track) return;
-    fill("years_word", word(coverage.by_year.length, true));
-    for (const year of coverage.by_year) {
-      const group = summary.groups.year.find((item) => item.key === year.year);
-      const stats = group ? group.stats : null;
-      const full = stats && stats.year_1.n ? stats.year_1 : null;
-      const ranked = ipos.filter((ipo) => ipo.year === year.year && ipo.year_1 != null).sort((a, b) => b.year_1 - a.year_1);
+    const classes = summary.groups.listed;
+    fill("years_word", word(classes.length, true));
+    for (const group of classes) {
+      const year = { year: group.key };
+      const stats = group.stats;
+      const full = stats.year_1.n ? stats.year_1 : null;
+      const ranked = ipos.filter((ipo) => ipo.listed === group.key && ipo.year_1 != null).sort((a, b) => b.year_1 - a.year_1);
       const pick = (label, ipo) => el("button", { class: "year-pick", type: "button", onclick: () => openPanel(ipo.ticker) },
         el("span", { text: label }), el("b", { text: ipo.ticker }), el("span", { class: IPO.sideOf(ipo.year_1), text: pct(ipo.year_1) }));
       const side = full ? (full.share_up >= 0.5 ? "up" : "down") : "early";
       track.append(el("li", { class: "year-card " + side },
-        el("p", { class: "year-num led", text: String(year.year) }),
-        el("div", { class: "year-main" },
-          full
-            ? [el("p", { class: "year-share led", text: share(full.share_up) }),
-              el("p", { class: "year-line", text: `of ${count(full.n)} IPOs were above the IPO price a year later. The median one was ${upDown(full.median)}.` })]
-            : [el("p", { class: "year-share led", text: "Too early" }),
-              el("p", { class: "year-line", text: "No IPO of this year has traded for a full year yet." })],
-          group && group.path ? el("p", { class: "year-path" }, yearPath(group.path.median),
-            el("span", { text: "The median IPO of the year: Rp 100 at the IPO price, through its first year." })) : null),
+        el("div", { class: "year-top" },
+          el("p", { class: "year-num led" }, String(year.year),
+            yearName(group.key) !== String(group.key) ? el("small", { text: yearName(group.key).split(", ")[1] }) : null),
+          el("div", { class: "year-main" },
+            full
+              ? [el("p", { class: "year-share led", text: share(full.share_up) }),
+                el("p", { class: "year-line", text: `of ${count(full.n)} IPOs were above the IPO price a year later. The median one was ${upDown(full.median)}.` })]
+              : [el("p", { class: "year-share led", text: "Too early" }),
+                el("p", { class: "year-line", text: "No IPO of this year has traded for a full year yet." })])),
+        group.path ? el("div", { class: "year-path" }, yearPath(group.path.median),
+          el("span", { text: "The median IPO of the year: Rp 100 at the IPO price, through its first year." })) : el("div", { class: "year-path" }),
         el("div", { class: "year-facts" },
-          el("p", null, el("b", { text: count(year.listed) }), " IPOs cleared by OJK"),
-          el("p", null, el("b", { text: money(year.raised_idr_bn) }), " raised"),
+          el("p", null, el("b", { text: count(group.n) }), " IPOs listed and measured"),
+          el("p", null, el("b", { text: money(group.raised_idr_bn) }), " raised"),
           ranked.length > 1 ? el("p", { class: "year-picks" }, pick("Best", ranked[0]), pick("Worst", ranked[ranked.length - 1])) : null)));
     }
   }
@@ -542,7 +690,11 @@
     day_1: {
       label: "Day 1",
       sort: "day_1",
-      cell: (ipo) => [el("span", { class: "key " + OUTCOME_OF[ipo.day_one].swatch, title: OUTCOME_TEXT[ipo.day_one] }), pct(ipo.day_1)],
+      cell: (ipo) => [
+        el("span", { class: "key mark " + OUTCOME_OF[ipo.day_one].swatch, "aria-hidden": "true", text: OUTCOME_LETTER[ipo.day_one] }),
+        pct(ipo.day_1),
+        el("span", { class: "sr-only", text: ". " + outcomeText(ipo.day_one) }),
+      ],
     },
     month_1: { label: "1 month", sort: "month_1", cls: "hide-m", cell: (ipo) => pct(ipo.month_1) },
     year_1: { label: "1 year", sort: "year_1", cell: (ipo) => IPO.cellBar(ipo.year_1) },
@@ -573,7 +725,9 @@
       let row = kept && kept.get(ipo.ticker);
       if (!row) {
         row = el("tr", { onclick: () => openPanel(ipo.ticker) },
-          keys.map((key) => el("td", { class: COLUMNS[key].cls }, COLUMNS[key].cell(ipo))));
+          keys.map((key) => (key === "who"
+            ? el("th", { scope: "row", class: COLUMNS[key].cls }, COLUMNS[key].cell(ipo))
+            : el("td", { class: COLUMNS[key].cls }, COLUMNS[key].cell(ipo)))));
         if (kept) kept.set(ipo.ticker, row);
       }
       body.append(row);
@@ -589,19 +743,55 @@
     ].map(([swatch, label]) => el("span", null, el("span", { class: "key " + swatch }), label)));
 
     const rows = summary.largest.map((ticker) => byTicker.get(ticker));
-    ipoTable($("table-largest"), ["who", "listed", "raised", "price", "day_1", "year_1", "latest", "spark"], rows);
+    const table = $("table-largest");
+    table.setAttribute("aria-label", "The twelve biggest IPOs by money raised");
+    ipoTable(table, ["who", "listed", "raised", "price", "day_1", "year_1", "latest", "spark"], rows);
+  }
+
+  /** The money raised, followed as one pot: the twelve biggest deals, everything else, and all of it. */
+  function pots() {
+    const all = summary.money;
+    const big = summary.largest_money;
+    const host = $("fig-pots");
+    if (!all.n || !big.n) return;
+    const rows = [
+      { label: `The ${word(big.n)} biggest deals`, raised: big.raised_idr_bn, worth: big.worth_idr_bn },
+      { label: `The other ${count(all.n - big.n)} IPOs`, raised: all.raised_idr_bn - big.raised_idr_bn, worth: all.worth_idr_bn - big.worth_idr_bn },
+      { label: `All ${count(all.n)} IPOs`, raised: all.raised_idr_bn, worth: all.worth_idr_bn, total: true },
+    ];
+    const longest = Math.max(...rows.flatMap((row) => [row.raised, row.worth]));
+    for (const row of rows) {
+      const change = row.worth / row.raised - 1;
+      const side = IPO.sideOf(change);
+      host.append(el("div", { class: "pot" + (row.total ? " total" : "") },
+        el("p", { class: "pot-name", text: row.label }),
+        el("div", { class: "pot-bars" },
+          el("div", { class: "pot-bar raised" },
+            el("i", { style: { "--share": (row.raised / longest).toFixed(4) } }),
+            el("span", null, "Raised ", el("b", { text: money(row.raised) }))),
+          el("div", { class: "pot-bar " + side },
+            el("i", { style: { "--share": (row.worth / longest).toFixed(4) } }),
+            el("span", null, "Worth now ", el("b", { text: money(row.worth) })))),
+        el("p", { class: "pot-change led " + side, text: pct(change) })));
+    }
+    const best = byTicker.get(all.best);
+    const cut = coverage.measured - all.n;
+    $("note-pots").textContent =
+      `Put into the index on each listing day instead, the whole pot would be ${upDown(all.index_change)}. ` +
+      `One IPO, ${all.best}${best ? " (" + best.name + ")" : ""}, added ${money(all.best_gain_idr_bn)}. Without it the pot is ${upDown(all.change_without_best)}.` +
+      (cut ? ` ${word(cut, true)} ${cut === 1 ? "IPO whose price history is cut short is" : "IPOs whose price history is cut short are"} left out.` : "");
   }
 
   function explorer() {
-    const state = { query: "", year: "", group: "", size: "", key: "listing_date", dir: -1, limit: 40 };
+    const PAGE = PAGE_ROWS;
+    const state = { query: "", year: "", group: "", size: "", key: "listing_date", dir: -1, limit: PAGE };
     const table = $("table-explorer");
     const more = $("explorer-more");
     const empty = $("explorer-empty");
     const counter = $("filter-count");
-    const PAGE = 40;
     const kept = new Map(); // ticker -> its row, once built
 
-    const yearChips = ["", ...coverage.by_year.map((year) => String(year.year))].map((year) => {
+    const yearChips = ["", ...summary.groups.listed.map((group) => String(group.key))].map((year) => {
       const chip = el("button", {
         type: "button",
         "aria-pressed": String(year === ""),
@@ -654,7 +844,7 @@
     function matching() {
       const rows = ipos.filter((ipo) =>
         (!state.query || ipo.ticker.toLowerCase().includes(state.query) || ipo.name.toLowerCase().includes(state.query)) &&
-        (!state.year || String(ipo.year) === state.year) &&
+        (!state.year || String(ipo.listed) === state.year) &&
         (!state.group || ipo.group === state.group) &&
         (!state.size || ipo.size === state.size));
       // Missing values always go last, whichever way the column is sorted.
@@ -685,6 +875,10 @@
       if (fresh != null && IPO.motion) IPO.motion.rows(table, fresh, was);
     }
 
+    // A browser may bring back what was typed or chosen before a reload. Start from what the controls show.
+    state.query = $("filter-search").value.trim().toLowerCase();
+    state.group = $("filter-day-one").value;
+    state.size = $("filter-size").value;
     render();
   }
 
@@ -693,6 +887,7 @@
   const dialog = $("detail");
   const panel = $("detail-body");
   let panelWatch = null;
+  let panelCameFrom = "";
 
   function bold(text) {
     return el("b", { text });
@@ -729,7 +924,7 @@
         "The exchange does not allow a move that large, so nothing after that day is measured.");
     }
     if (ipo.quiet.length) {
-      const labels = ipo.quiet.map((key) => horizons.find((horizon) => horizon.key === key).label.toLowerCase());
+      const labels = ipo.quiet.map((key) => boardSteps.find((step) => step.key === key).label.toLowerCase());
       notes.push(`No shares traded on the day used for ${list(labels)}. The last traded price stands in.`);
     }
     if (ipo.note) notes.push(ipo.note.charAt(0).toUpperCase() + ipo.note.slice(1) + ".");
@@ -744,13 +939,17 @@
     const ipo = byTicker.get(ticker);
     if (!ipo) return;
     hideTip();
+    // Remember a place on the page the address pointed at, to put it back when the record closes.
+    if (!dialog.open) panelCameFrom = /^#ipo-/.test(location.hash) ? "" : location.hash;
     if (panelWatch) panelWatch.disconnect();
 
     const chart = el("div", { class: "figure" });
-    const returns = el("table", { class: "plain" }, headRow(["After", "From the IPO price", "vs IHSG", "From the first close"]));
+    const returns = el("table", { class: "plain", "aria-label": "Returns of " + ipo.ticker },
+      headRow(["After", "From the IPO price", "vs IHSG", "From the first close"]));
     const body = el("tbody");
-    for (const step of steps) {
+    for (const step of boardSteps) {
       const value = ipo[step.key];
+      if (step.later && value == null) continue;
       const fromClose = step.key === "day_1" || value == null ? null : (1 + value) / (1 + ipo.day_1) - 1;
       body.append(el("tr", null,
         el("th", { scope: "row", text: step.label + (ipo.quiet.includes(step.key) ? " *" : "") }),
@@ -788,8 +987,10 @@
         fact("First trading day", date(ipo.listing_date)),
         fact("First close", rupiah(ipo.first_close)),
         fact("First-day range", `${rupiah(ipo.first_low)} to ${count(ipo.first_high)}`),
-        fact("First day ended", OUTCOME_TEXT[ipo.day_one]),
+        fact("First day ended", outcomeText(ipo.day_one)),
         fact("Days at the ceiling", ipo.streak ? `${ipo.streak} in a row (${pct(ipo.streak_gain, 0)})` : "none"),
+        fact("Day-one trading", ipo.turnover == null ? "n/a" : `${count(Math.round(ipo.turnover * 100))} shares per 100 sold`),
+        fact("Highest close, first year", ipo.year_high == null ? "n/a" : `${pct(ipo.year_high)}, day ${ipo.year_high_day}`),
         fact("Latest close", ipo.odd_move_date ? "not used" : rupiah(ipo.last_close)),
         fact("Now, with dividends", pct(ipo.latest_total)),
         fact("Trading days so far", count(ipo.trading_days))),
@@ -815,7 +1016,7 @@
 
   function setAddress(hash) {
     try {
-      history.replaceState(null, "", hash || location.pathname + location.search);
+      history.replaceState(null, "", hash || location.pathname + location.search + (panelCameFrom || ""));
     } catch (error) {
       /* Some embedded viewers do not allow this. The panel still works. */
     }
@@ -837,7 +1038,11 @@
       const box = dialog.getBoundingClientRect();
       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
     });
-    window.addEventListener("hashchange", panelFromAddress);
+    // Going back in the browser's history closes the record again.
+    window.addEventListener("hashchange", () => {
+      if (/^#ipo-/.test(location.hash)) panelFromAddress();
+      else if (dialog.open) dialog.close();
+    });
     panelFromAddress();
   }
 
@@ -868,26 +1073,77 @@
     body.append(sourceRow("Prices", "Yahoo Finance, daily closes in rupiah", "Adjusted for stock splits. Dividends are left out."));
     table.append(body);
 
+    // Coverage, by the year OJK counts each offering in.
+    const cover = $("table-coverage");
+    cover.append(headRow(["Year cleared", "IPOs cleared", "Measured here", "Raised by all cleared"]));
+    const coverBody = el("tbody");
+    for (const year of coverage.by_year) {
+      coverBody.append(el("tr", null,
+        el("th", { scope: "row", text: String(year.year) }),
+        el("td", { text: count(year.listed) }),
+        el("td", { text: count(year.measured) }),
+        el("td", { text: money(year.raised_idr_bn) })));
+    }
+    cover.append(coverBody);
+
+    const confirmed = summary.confirmed;
+    $("method-confirmed").textContent = confirmed.stats.n
+      ? `For ${count(confirmed.n)} of ${count(confirmed.of)} IPOs the first close sits exactly on a price limit or on the IPO price, ` +
+        `which only happens when that price is right. On those alone, ${share(confirmed.stats.share_up)} were above the IPO price after a year ` +
+        `and the median was ${pct(confirmed.stats.median)}.`
+      : "";
+    const market = data.market;
+    $("method-market").textContent =
+      `"Now" depends on the day it is read. Since ${date(market.since)} the IHSG is ${upDown(market.since_start)}, and it stands ` +
+      `${share(-market.from_high)} below its high of ${date(market.high_date)}.`;
+
     if (REPO_URL) {
       $("footer-code-link").href = REPO_URL;
       $("footer-code").hidden = false;
+      $("closing-code").href = REPO_URL;
+      $("closing-code").hidden = false;
     }
   }
 
   // ---------- Light and dark ----------
 
   function theme() {
-    $("theme-toggle").addEventListener("click", () => {
-      const root = document.documentElement;
-      const dark = root.dataset.theme
-        ? root.dataset.theme === "dark"
-        : window.matchMedia("(prefers-color-scheme: dark)").matches;
-      root.dataset.theme = dark ? "light" : "dark";
+    const root = document.documentElement;
+    const KEY = "ipo-scorecard-theme";
+    const saved = () => {
       try {
-        localStorage.setItem("ipo-scorecard-theme", root.dataset.theme);
+        return localStorage.getItem(KEY);
+      } catch (error) {
+        return null;
+      }
+    };
+    $("theme-toggle").addEventListener("click", () => {
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem(KEY, root.dataset.theme);
       } catch (error) {
         /* The choice lasts for this visit only. */
       }
+    });
+    // Until the reader has chosen, the page follows the system when it changes.
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    if (system.addEventListener) {
+      system.addEventListener("change", (event) => {
+        if (!saved()) root.dataset.theme = event.matches ? "dark" : "light";
+      });
+    }
+  }
+
+  /** Paper cannot be clicked, so every "Show the numbers" table is open in print. */
+  function printing() {
+    let opened = [];
+    window.addEventListener("beforeprint", () => {
+      opened = [...document.querySelectorAll("details.numbers:not([open])")];
+      opened.forEach((box) => (box.open = true));
+    });
+    window.addEventListener("afterprint", () => {
+      opened.forEach((box) => (box.open = false));
+      opened = [];
     });
   }
 
@@ -898,7 +1154,9 @@
   part("crowd", () => ["pop", "fade", "few"].forEach((mode) => IPO.crowd($("crowd-" + mode), mode)));
   part("first year", story);
   part("limits", limits);
+  part("turnover", turnover);
   part("fade", fade);
+  part("highs", highs);
   part("flip", flip);
   part("debuts", debuts);
   part("skew", skew);
@@ -906,9 +1164,12 @@
   part("vintages", vintages);
   part("years", years);
   part("largest", largest);
+  part("pots", pots);
   part("explorer", explorer);
   part("method", method);
   part("theme", theme);
+  part("print", printing);
   part("panel", panelEvents);
+  part("menu", menu);
   part("motion", motion);
 })();

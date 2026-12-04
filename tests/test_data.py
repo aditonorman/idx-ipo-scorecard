@@ -12,8 +12,8 @@ import pytest
 
 from build_dataset import DAY_ONE_LIMIT, check_totals, names_agree
 from limits import day_one_outcome, fits_day_one_band
-from returns import HORIZONS, PATH_DAYS
-from summary import build_summary, day_one_group, size_bucket
+from returns import HORIZONS, LATER_HORIZONS, PATH_DAYS, TRADED_MONTHS
+from summary import CONFIRMING_OUTCOMES, build_summary, day_one_group, price_band, size_bucket
 
 ROOT = Path(__file__).resolve().parent.parent
 PREFIX = "window.SCORECARD = "
@@ -91,6 +91,7 @@ def test_page_statistics_are_the_ones_the_code_computes(site):
 def test_each_ipo_row_is_consistent(site):
     assert site["path_days"] == PATH_DAYS
     assert [horizon["key"] for horizon in site["horizons"]] == list(HORIZONS)
+    assert [horizon["key"] for horizon in site["later_horizons"]] == list(LATER_HORIZONS)
     for ipo in site["ipos"]:
         ticker = ipo["ticker"]
         assert ipo["ipo_price"] == round(ipo["ipo_price"]), ticker
@@ -102,11 +103,24 @@ def test_each_ipo_row_is_consistent(site):
         assert ipo["day_one"] == outcome, ticker
         assert ipo["group"] == day_one_group(ipo["day_one"]), ticker
         assert ipo["size"] == size_bucket(ipo["raised"]), ticker
+        assert ipo["band"] == price_band(ipo["ipo_price"]), ticker
+        assert ipo["confirmed"] == (ipo["day_one"] in CONFIRMING_OUTCOMES), ticker
+        assert ipo["listed"] == int(ipo["listing_date"][:4]), ticker
         assert ipo["raised"] * 1e9 == pytest.approx(ipo["ipo_price"] * ipo["shares"], rel=1e-3), ticker
         assert ipo["year"] <= int(ipo["listing_date"][:4]) <= ipo["year"] + 1, ticker
         assert ipo["listing_date"] <= ipo["last_trade"] <= ipo["last_date"] <= site["prices_to"], ticker
         assert len(ipo["path"]) == len(PATH_DAYS) == len(ipo["index_path"]), ticker
-        assert set(ipo["quiet"]) <= set(HORIZONS), ticker
+        assert set(ipo["quiet"]) <= {*HORIZONS, *LATER_HORIZONS}, ticker
+        assert len(ipo["traded"]) == TRADED_MONTHS, ticker
+        # A longer wait is only measured once the shorter one has been.
+        for shorter, longer in (("year_1", "year_2"), ("year_2", "year_3")):
+            assert ipo[longer] is None or ipo[shorter] is not None, (ticker, longer)
+        # The first close below the ceiling comes after the ceiling run, never before it.
+        if ipo["free_day"] is not None:
+            assert (ipo["free_day"] == 0) == (ipo["streak"] == 0), ticker
+            assert ipo["free_day"] >= ipo["streak"], ticker
+        if ipo["streak"] == 0:
+            assert ipo["free_close"] == ipo["day_1"], ticker
         for name, days in HORIZONS.items():
             on_path = ipo["path"][PATH_DAYS.index(days)]
             assert (ipo[name] is None) == (on_path is None), (ticker, name)
@@ -123,7 +137,7 @@ def test_prices_after_an_impossible_move_are_not_used(site):
         if ipo["odd_move_date"]:
             assert ipo["latest"] is None and ipo["latest_total"] is None, ipo["ticker"]
             assert abs(ipo["odd_move"]) > DAY_ONE_LIMIT
-            for name, days in HORIZONS.items():
+            for name, days in {**HORIZONS, **LATER_HORIZONS}.items():
                 target = pd.Timestamp(ipo["listing_date"]) + pd.Timedelta(days=days)
                 if target >= pd.Timestamp(ipo["odd_move_date"]):
                     assert ipo[name] is None, (ipo["ticker"], name)
@@ -147,6 +161,39 @@ def test_well_known_debuts(ipos, ticker, listed, ipo_price, first_close):
     assert ipo["listing_date"] == listed
     assert ipo["ipo_price"] == ipo_price
     assert ipo["first_close"] == first_close
+
+
+# Debuts that a correction of the price history once changed. They are pinned so it cannot happen unseen.
+@pytest.mark.parametrize("ticker, listed, ipo_price, first_close", [
+    ("NETV", "2022-01-26", 196, 264),
+    ("HILL", "2023-03-01", 1250, 1330),
+    ("CUAN", "2023-03-08", 220, 274),
+])
+def test_debuts_that_were_corrected_before(ipos, ticker, listed, ipo_price, first_close):
+    ipo = ipos[ticker]
+    assert ipo["listing_date"] == listed
+    assert ipo["ipo_price"] == ipo_price
+    assert ipo["first_close"] == first_close
+
+
+def test_first_days_ledger_matches_the_page(site):
+    """data/first_days.csv is the record a later download is checked against. It must be the page's own."""
+    ledger = pd.read_csv(ROOT / "data" / "first_days.csv").set_index("ticker")
+    assert not ledger.index.duplicated().any()
+    assert set(ledger.index) == {ipo["ticker"] for ipo in site["ipos"]}
+    for ipo in site["ipos"]:
+        row = ledger.loc[ipo["ticker"]]
+        assert row["listing_date"] == ipo["listing_date"], ipo["ticker"]
+        assert row["ipo_price"] == ipo["ipo_price"], ipo["ticker"]
+        assert row["first_close"] == ipo["first_close"], ipo["ticker"]
+
+
+def test_who_is_left_out_has_not_changed_unseen(site):
+    """The IPOs set aside, by name. A refresh that adds or drops one should be looked at by a person."""
+    coverage = site["coverage"]
+    assert sorted(flagged["ticker"] for flagged in coverage["flagged"]) == ["ELIT", "KRYA", "VTNY"]
+    assert coverage["price_warnings"] == ["ISEA", "PACK"]
+    assert coverage["listed"] == coverage["measured"] + coverage["no_price"] + len(coverage["flagged"])
 
 
 def test_left_out_ipos_are_explained(site):

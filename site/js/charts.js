@@ -6,9 +6,9 @@
   const IPO = window.IPO;
   if (!IPO) return;
 
-  const { summary, ipos, horizons, days, steps, format, sideOf, el, svg, pointerIn, showTip, hideTip, scale,
+  const { data, summary, ipos, horizons, days, steps, format, sideOf, el, svg, pointerIn, showTip, hideTip, scale,
     niceTicks, dayLabel } = IPO;
-  const { pct, share, worth, points } = format;
+  const { pct, share, worth, points, count } = format;
 
   let uid = 0;
 
@@ -45,6 +45,8 @@
     latest: "are above the IPO price at the latest close",
   };
 
+  const PLAY_STEP_MS = 1800; // how long "Play the first year" rests on each step
+
   function dotField(host, controls) {
     let stepKey = "day_1";
     let timer = null;
@@ -61,6 +63,7 @@
         onclick: () => {
           stop();
           if (!(controls.jump && controls.jump(step.key))) show(step.key);
+          say(step.key);
         },
       }, el("span", { class: "long", text: step.label }), el("span", { class: "short", text: SHORT_LABELS[step.key] || step.label }));
       controls.steps.append(button);
@@ -87,7 +90,7 @@
       const xOf = (p) => ((p + 100) / binPct + (narrow ? 0 : 0.5)) * bw;
 
       // The largest dot that keeps the tallest tower of any step inside the height on offer.
-      const tallest = narrow ? 250 : Math.max(240, Math.min(440, window.innerHeight - 420));
+      const tallest = narrow ? Math.max(150, Math.min(250, window.innerHeight - 400)) : Math.max(150, Math.min(440, window.innerHeight - 420));
       const tallies = steps.map((step) => {
         const counts = new Array(bins + 1).fill(0);
         for (const ipo of ipos) if (ipo[step.key] != null) counts[binOf(ipo[step.key])] += 1;
@@ -328,6 +331,16 @@
       if (view) apply();
     }
 
+    /** For a screen reader: the figure for one step, spoken when the reader chose it. The chart also
+        changes as the page scrolls, and that must not interrupt whatever is being read. */
+    function say(key) {
+      if (!controls.said) return;
+      const stats = summary.measures[key];
+      const label = steps.find((step) => step.key === key).label;
+      controls.said.textContent =
+        `${label}: ${share(stats.share_up)} of ${stats.n} IPOs ${DOT_PHRASES[key]}. Median return ${pct(stats.median)}.`;
+    }
+
     function stop() {
       if (timer) clearInterval(timer);
       timer = null;
@@ -337,12 +350,14 @@
     function play() {
       let index = 0;
       show(horizons[0].key);
+      say(horizons[0].key);
       controls.play.querySelector("span").textContent = "Pause";
       timer = setInterval(() => {
         index += 1;
         show(horizons[index].key);
+        say(horizons[index].key);
         if (index === horizons.length - 1) stop();
-      }, 1800);
+      }, PLAY_STEP_MS);
     }
 
     controls.play.addEventListener("click", () => (timer ? stop() : play()));
@@ -470,7 +485,7 @@
     if (spec.note) {
       node.append(svg("g", { class: "first-close" },
         svg("circle", { class: sideOf(main[1] - 1) + " halo", cx: xs[1], cy: y(main[1]), r: 4 }),
-        svg("text", { class: "strong", x: xs[1] + 9, y: y(main[1]) - 8, text: "First close " + worth(main[1]) })));
+        svg("text", { class: "strong val", x: xs[1] + 9, y: y(main[1]) - 10, text: "First close " + worth(main[1]) })));
     }
 
     // Hover: a crosshair that snaps to the nearest measured day.
@@ -527,26 +542,36 @@
     return node;
   }
 
-  // ---------- Exhibit 4: bought at the IPO price, or at the first close ----------
+  // ---------- Exhibit 5: bought at the IPO price, at the first close, or once the ceiling let go ----------
+
+  /** A diamond centred on a point. */
+  function diamond(cx, cy, half) {
+    return `M${cx},${cy - half} L${cx + half},${cy} L${cx},${cy + half} L${cx - half},${cy} Z`;
+  }
 
   function flipChart(host, width) {
-    const narrow = width < 560;
-    const pad = { top: 18, right: 10, bottom: 30, left: 46 };
-    const height = narrow ? 300 : 340;
+    const narrow = width < 620;
+    const pad = { top: 22, right: 10, bottom: 30, left: 46 };
+    const height = narrow ? 320 : 360;
     const left = pad.left;
     const right = width - pad.right;
     const top = pad.top;
     const bottom = height - pad.bottom;
 
-    const fromIpo = horizons.map((horizon) => summary.measures[horizon.key].median);
-    const fromClose = horizons.map((horizon, position) => (position === 0 ? 0 : summary.from_first_close[horizon.key].median));
-    const every = [...fromIpo, ...fromClose, 0];
-    const ticks = niceTicks(Math.min(...every) - 0.05, Math.max(...every) + 0.05, 5);
+    // Three medians for each wait. The last two start after day one, so day one has only the first.
+    const columns = horizons.map((horizon, position) => {
+      const close = position ? summary.from_first_close[horizon.key] : null;
+      const free = position ? summary.free_close.measures[horizon.key] : null;
+      return { horizon, ipo: summary.measures[horizon.key], close, free };
+    });
+    const every = columns.flatMap((column) => [column.ipo, column.close, column.free])
+      .filter(Boolean).map((stats) => stats.median);
+    const ticks = niceTicks(Math.min(...every, 0) - 0.05, Math.max(...every, 0) + 0.05, 5);
     const y = scale(ticks.lo, ticks.hi, bottom, top);
-    const column = (right - left) / horizons.length;
-    const x = (position) => left + (position + 0.5) * column;
+    const span = (right - left) / columns.length;
+    const x = (position) => left + (position + 0.5) * span;
 
-    const node = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Median return by holding period, for shares bought at the IPO price and at the first close. The table below has the same numbers." });
+    const node = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Median return by holding period, for shares bought at the IPO price, at the first close, and at the first close below the ceiling. The table below has the same numbers." });
     for (const tick of ticks.ticks) {
       const isZero = Math.abs(tick) < 1e-9;
       node.append(
@@ -554,28 +579,46 @@
         svg("text", { class: isZero ? "strong" : null, x: left - 8, y: y(tick) + 4, "text-anchor": "end", text: isZero ? "0" : pct(tick, 0) }));
     }
 
-    horizons.forEach((horizon, position) => {
-      const a = fromIpo[position];
-      const b = fromClose[position];
+    columns.forEach((column, position) => {
+      const { horizon } = column;
+      const a = column.ipo.median;
       const cx = x(position);
-      const upper = Math.min(y(a), y(b));
-      const lower = Math.max(y(a), y(b));
+      const heights = [column.ipo, column.close, column.free].filter(Boolean).map((stats) => y(stats.median));
+      const upper = Math.min(...heights);
+      const lower = Math.max(...heights);
       const marks = svg("g", { class: "col" },
         svg("text", { x: cx, y: bottom + 19, "text-anchor": "middle", text: narrow ? SHORT_LABELS[horizon.key] : horizon.label }),
-        svg("line", { class: "guide", x1: cx, x2: cx, y1: y(a), y2: y(b) }),
-        svg("circle", { class: "hollow " + sideOf(b), cx, cy: y(b), r: 5.5 }),
-        svg("circle", { class: sideOf(a) + " halo", cx, cy: y(a), r: 6.5 }),
-        svg("text", { class: "strong val", x: cx, y: (y(a) <= y(b) ? upper - 12 : lower + 21), "text-anchor": "middle", text: pct(a) }));
-      if (position > 0) {
-        marks.append(svg("text", { class: "val", x: cx, y: (y(b) < y(a) ? upper - 12 : lower + 21), "text-anchor": "middle", text: pct(b) }));
+        svg("line", { class: "guide", x1: cx, x2: cx, y1: upper, y2: lower }));
+      if (column.close) marks.append(svg("circle", { class: "hollow " + sideOf(column.close.median), cx, cy: y(column.close.median), r: 5.5 }));
+      if (column.free) marks.append(svg("path", { class: "diamond " + sideOf(column.free.median) + " halo", d: diamond(cx, y(column.free.median), 6.5) }));
+      marks.append(svg("circle", { class: sideOf(a) + " halo", cx, cy: y(a), r: 6.5 }));
+
+      // The IPO-price figure sits beside its dot when it is the upper mark, clear of the zero line.
+      let aboveY = y(a) - 13;
+      if (Math.abs(aboveY - 4 - y(0)) < 11) aboveY = Math.min(aboveY, y(0) - 8);
+      const ipoOnTop = y(a) <= upper + 0.5;
+      marks.append(svg("text", { class: "strong val", x: cx, y: ipoOnTop ? aboveY : y(a) + 22, "text-anchor": "middle", text: pct(a) }));
+      if (column.free) {
+        const c = column.free.median;
+        const b = column.close.median;
+        if (narrow) {
+          // One figure under the column: the lower of the two late buyers.
+          marks.append(svg("text", { class: "val", x: cx, y: lower + 21, "text-anchor": "middle", text: pct(Math.min(b, c)) }));
+        } else {
+          // A figure that would sit on the zero line is lifted clear of it.
+          const beside = (value) => y(value) + (Math.abs(y(value) - y(0)) < 9 ? -6 : 4);
+          marks.append(
+            svg("text", { class: "val", x: cx - 13, y: beside(b), "text-anchor": "end", text: pct(b) }),
+            svg("text", { class: "val", x: cx + 13, y: beside(c), "text-anchor": "start", text: pct(c) }));
+        }
       }
       node.append(marks);
-      const hit = svg("rect", { class: "hit", x: left + position * column, y: top, width: column, height: bottom - top });
+
+      const hit = svg("rect", { class: "hit", x: left + position * span, y: top, width: span, height: bottom - top });
       hit.addEventListener("pointermove", (event) => {
-        const rows = [["From the IPO price", pct(a)], ["Above the IPO price", share(summary.measures[horizon.key].share_up)]];
-        if (position > 0) {
-          rows.push(["From the first close", pct(b)], ["Above the first close", share(summary.from_first_close[horizon.key].share_up)]);
-        }
+        const rows = [["From the IPO price", pct(a)], ["Above the IPO price", share(column.ipo.share_up)]];
+        if (column.close) rows.push(["From the first close", pct(column.close.median)], ["Above the first close", share(column.close.share_up)]);
+        if (column.free) rows.push(["From the first close below the ceiling", pct(column.free.median)], ["Above it", share(column.free.share_up)]);
         showTip(event, { title: horizon.label, rows });
       });
       hit.addEventListener("pointerleave", hideTip);
@@ -584,7 +627,203 @@
     host.replaceChildren(node);
   }
 
-  // ---------- Exhibit 6: every one-year return, sorted ----------
+  // ---------- Exhibit 4: when the best close of the first year came ----------
+
+  const YEAR_DAYS = 365;
+  const HIGH_TICKS = [[0, "Day 1"], [30, "1 month"], [91, "3 months"], [182, "6 months"], [273, "9 months"], [365, "1 year"]];
+
+  /** One dot per IPO, stacked in the week its highest close of the first year came.
+      Blue dots ended the year above the IPO price, red at or below. */
+  function highChart(host, width, onPick) {
+    const narrow = width < 620;
+    const binDays = narrow ? 14 : 7;
+    const members = ipos.filter((ipo) => ipo.year_1 != null && ipo.year_high_day != null);
+    if (!members.length) return;
+    const bins = Math.ceil((YEAR_DAYS + 1) / binDays);
+    const left = 2;
+    const right = width - 2;
+    const bw = (right - left) / bins;
+    const groups = Array.from({ length: bins }, () => []);
+    for (const ipo of members) groups[Math.min(bins - 1, Math.floor(ipo.year_high_day / binDays))].push(ipo);
+    const tallest = Math.max(...groups.map((group) => group.length));
+
+    // The largest dot that keeps the first tower inside the height on offer.
+    const room = narrow ? 220 : 250;
+    let pitch = 3.5;
+    let cols = 1;
+    for (let candidate = 9; candidate >= 3.5; candidate -= 0.25) {
+      pitch = candidate;
+      cols = Math.max(1, Math.floor((bw - 1.5) / pitch));
+      if (Math.ceil(tallest / cols) * pitch <= room) break;
+    }
+    const top = 40;
+    const baseY = top + Math.ceil(tallest / cols) * pitch + 3;
+    const height = baseY + 28;
+    const x = (day) => left + (day / binDays) * bw;
+
+    const node = svg("svg", {
+      width,
+      height,
+      viewBox: `0 0 ${width} ${height}`,
+      role: "img",
+      "aria-label": `Dot chart of ${members.length} IPOs by the day their highest close of the first year came. ` +
+        `${groups[0].length} peaked in the first ${narrow ? "two weeks" : "week"}. The sentence above the chart has the main numbers.`,
+    });
+    node.append(svg("line", { class: "axis", x1: left, x2: right, y1: baseY, y2: baseY }));
+    for (const [day, text] of HIGH_TICKS) {
+      if (narrow && (day === 30 || day === 273)) continue;
+      const at = x(day);
+      node.append(
+        svg("line", { class: "axis", x1: at, x2: at, y1: baseY, y2: baseY + 4 }),
+        svg("text", { x: at, y: baseY + 19, "text-anchor": day === 0 ? "start" : day === YEAR_DAYS ? "end" : "middle", text }));
+    }
+
+    // The median: half of the IPOs had made their high by this day.
+    const half = summary.high.median_day;
+    const halfX = x(half);
+    node.append(svg("g", { class: "marker" },
+      svg("line", { class: "guide", x1: halfX, x2: halfX, y1: 24, y2: baseY }),
+      svg("path", { class: "ink-fill", d: `M${halfX - 5},15 L${halfX + 5},15 L${halfX},23 Z` }),
+      svg("text", { class: "strong", x: halfX + 9, y: 21, text: `Half had peaked by day ${Math.round(half)}` })));
+
+    const all = [];
+    const layer = svg("g", { class: "dots" });
+    groups.forEach((group, slot) => {
+      // Winners at the foot of each tower, so the blue share can be read across the year.
+      group.sort((a, b) => b.year_1 - a.year_1 || (a.ticker < b.ticker ? -1 : 1));
+      const start = left + slot * bw + (bw - cols * pitch) / 2;
+      group.forEach((ipo, position) => {
+        const cx = start + (position % cols) * pitch + pitch / 2;
+        const cy = baseY - Math.floor(position / cols) * pitch - pitch / 2 - 1;
+        layer.append(svg("circle", { class: sideOf(ipo.year_1) === "up" ? "up" : "down", cx: cx.toFixed(1), cy: cy.toFixed(1), r: (pitch / 2 - 0.5).toFixed(2) }));
+        all.push({ ipo, x: cx, y: cy });
+      });
+    });
+    node.append(layer);
+
+    // The first tower, in words. It stands to the right of the median line, level with the tower's head.
+    const dayOne = members.filter((ipo) => ipo.year_high_day === 0).length;
+    const noteX = Math.max(left + bw + 10, halfX + 12);
+    const noteY = top + 22;
+    node.append(svg("g", { class: "note" },
+      svg("text", { class: "strong val", x: noteX, y: noteY, text: `${count(groups[0].length)} IPOs` }),
+      svg("text", { class: "val", x: noteX, y: noteY + 16, text: narrow ? "peaked in two weeks," : "peaked in the first week," }),
+      svg("text", { class: "val", x: noteX, y: noteY + 32, text: `${count(dayOne)} of them on day one` })));
+
+    const ring = svg("circle", { class: "ring", r: pitch / 2 + 1.8, visibility: "hidden" });
+    node.append(ring);
+    const nearest = (event) => {
+      const point = pointerIn(node, event);
+      let best = null;
+      let bestGap = Math.max(pitch * 1.6, 10) ** 2;
+      for (const item of all) {
+        const gap = (item.x - point.x) ** 2 + (item.y - point.y) ** 2;
+        if (gap < bestGap) {
+          bestGap = gap;
+          best = item;
+        }
+      }
+      return best;
+    };
+    node.addEventListener("pointermove", (event) => {
+      const hit = nearest(event);
+      if (!hit) {
+        ring.setAttribute("visibility", "hidden");
+        node.style.cursor = "default";
+        hideTip();
+        return;
+      }
+      ring.setAttribute("cx", hit.x);
+      ring.setAttribute("cy", hit.y);
+      ring.setAttribute("visibility", "visible");
+      node.style.cursor = "pointer";
+      showTip(event, {
+        title: hit.ipo.ticker,
+        sub: hit.ipo.name,
+        rows: [
+          ["Highest close", pct(hit.ipo.year_high)],
+          ["Reached", hit.ipo.year_high_day === 0 ? "on day one" : "day " + count(hit.ipo.year_high_day)],
+          ["After 1 year", pct(hit.ipo.year_1)],
+        ],
+      });
+    });
+    node.addEventListener("pointerleave", () => {
+      ring.setAttribute("visibility", "hidden");
+      hideTip();
+    });
+    node.addEventListener("click", (event) => {
+      const hit = nearest(event);
+      if (hit) onPick(hit.ipo.ticker);
+    });
+    host.replaceChildren(node);
+  }
+
+  /** Twelve bars: the value traded on a typical day in each month after listing, for the median IPO. */
+  function monthBars(host, width) {
+    const liquidity = summary.liquidity;
+    const values = liquidity.median_idr_bn;
+    if (!values || !values.length) return;
+    const narrow = width < 560;
+    const pad = { top: 26, right: 6, bottom: 40, left: narrow ? 44 : 60 };
+    const height = narrow ? 220 : 250;
+    const left = pad.left;
+    const right = width - pad.right;
+    const top = pad.top;
+    const bottom = height - pad.bottom;
+    const ticks = niceTicks(0, Math.max(...values), 4);
+    const y = scale(0, ticks.hi, bottom, top);
+    const step = (right - left) / values.length;
+    const barWidth = Math.min(step - 2, Math.max(10, step * 0.72));
+    const amount = format.money;
+
+    const node = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img",
+      "aria-label": `Bar chart: the value of shares traded on a typical day falls from ${amount(values[0])} in the first month after listing to ${amount(values[values.length - 1])} in month ${values.length}.` });
+    for (const tick of ticks.ticks) {
+      node.append(
+        svg("line", { class: tick === 0 ? "axis" : "grid", x1: left, x2: right, y1: y(tick), y2: y(tick) }),
+        svg("text", { x: left - 8, y: y(tick) + 4, "text-anchor": "end", text: tick === 0 ? "0" : narrow ? String(tick) : "Rp " + tick + " bn" }));
+    }
+    const hover = svg("rect", { class: "hover-col", y: top, width: step, height: bottom - top, visibility: "hidden" });
+    node.append(hover);
+    values.forEach((value, position) => {
+      const x = left + position * step + (step - barWidth) / 2;
+      node.append(svg("path", { class: "bar-plain", d: barPath(x, y(0), y(value), barWidth) }));
+      // The first, the middle and the last bar carry their figure. The rest are in the hover.
+      if (position === 0 || position === values.length - 1 || (!narrow && position === Math.floor(values.length / 2) - 1)) {
+        // On a narrow chart the end figures are wider than their bars, so each keeps to its own side.
+        const first = position === 0;
+        node.append(svg("text", {
+          class: "strong val",
+          x: !narrow ? x + barWidth / 2 : first ? x : x + barWidth,
+          y: y(value) - 7,
+          "text-anchor": !narrow ? "middle" : first ? "start" : "end",
+          text: amount(value),
+        }));
+      }
+      node.append(svg("text", { x: x + barWidth / 2, y: bottom + 17, "text-anchor": "middle", text: String(position + 1) }));
+      const hit = svg("rect", { class: "hit", x: left + position * step, y: top, width: step, height: bottom - top });
+      hit.addEventListener("pointermove", (event) => {
+        hover.setAttribute("x", left + position * step);
+        hover.setAttribute("visibility", "visible");
+        showTip(event, {
+          title: "Month " + (position + 1) + " after listing",
+          rows: [
+            ["Traded on a typical day", amount(value)],
+            ["IPOs trading under " + amount(liquidity.thin_idr_bn), count(liquidity.thin[position]) + " of " + count(liquidity.n)],
+          ],
+        });
+      });
+      hit.addEventListener("pointerleave", () => {
+        hover.setAttribute("visibility", "hidden");
+        hideTip();
+      });
+      node.append(hit);
+    });
+    node.append(svg("text", { x: left, y: height - 6, text: (narrow ? "Month after listing. Rp bn a day." : "Month after listing") }));
+    host.replaceChildren(node);
+  }
+
+  // ---------- Exhibit 7: every one-year return, sorted ----------
 
   const SKEW_CAP = 3;
 
@@ -654,9 +893,16 @@
     host.replaceChildren(node);
   }
 
-  // ---------- Exhibit 7: one-year value by deal size ----------
+  // ---------- Exhibit 8: one-year value by deal size, or by the IPO price ----------
 
-  function sizeChart(host, width, onPick) {
+  const SIZE_WAYS = {
+    size: { field: "size", name: "money raised", row: (ipo) => ["Raised", format.money(ipo.raised)] },
+    price: { field: "band", name: "the IPO price", row: (ipo) => ["IPO price", format.rupiah(ipo.ipo_price)] },
+  };
+
+  function sizeChart(host, width, onPick, by) {
+    const way = SIZE_WAYS[by] || SIZE_WAYS.size;
+    const groupsShown = summary.groups[by] || summary.groups.size;
     const narrow = width < 560;
     const left = 4;
     const right = width - 4;
@@ -669,9 +915,9 @@
 
     // Lay out each row as a swarm: dots at the same value step away from the centre line.
     let cursor = 6;
-    const bands = summary.groups.size.map((group) => {
+    const bands = groupsShown.map((group) => {
       const dots = ipos
-        .filter((ipo) => ipo.size === group.key && ipo.year_1 != null)
+        .filter((ipo) => ipo[way.field] === group.key && ipo.year_1 != null)
         .map((ipo) => ({ ipo, x: x(1 + ipo.year_1), dy: 0 }))
         .sort((a, b) => a.x - b.x);
       const placed = [];
@@ -691,7 +937,7 @@
     const axisY = cursor - 6;
     const height = axisY + 26;
 
-    const node = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Each IPO's value after one year as a multiple of its IPO price, in rows by money raised. The table below has the group numbers." });
+    const node = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Each IPO's value after one year as a multiple of its IPO price, in rows by ${way.name}. The table below has the group numbers.` });
     const tickValues = (narrow ? [0.1, 0.25, 1, 4, 16] : [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32]).filter((value) => value >= lo && value <= hi);
     for (const value of tickValues) {
       const isStart = value === 1;
@@ -709,9 +955,12 @@
     const all = [];
     for (const band of bands) {
       const stats = band.group.stats.year_1;
-      const label = svg("text", { class: "lab", x: left, y: band.labelY },
+      const facts = !stats.n ? "no IPO has traded a year yet"
+        : narrow ? `${share(stats.share_up)} above, median ${pct(stats.median)}`
+          : `${stats.n} IPOs, ${share(stats.share_up)} above, median ${pct(stats.median)}`;
+      const label = svg("text", { class: "lab val", x: left, y: band.labelY },
         svg("tspan", { class: "strong", text: band.group.label }),
-        svg("tspan", { dx: 10, text: stats.n ? `${stats.n} IPOs, ${share(stats.share_up)} above, median ${pct(stats.median)}` : "no IPO has traded a year yet" }));
+        svg("tspan", { dx: 10, text: facts }));
       node.append(label);
       for (const dot of band.dots) {
         const cy = band.centre + dot.dy;
@@ -754,7 +1003,7 @@
       showTip(event, {
         title: hit.ipo.ticker,
         sub: hit.ipo.name,
-        rows: [["After 1 year", pct(hit.ipo.year_1)], ["Raised", format.money(hit.ipo.raised)]],
+        rows: [["After 1 year", pct(hit.ipo.year_1)], way.row(hit.ipo)],
       });
     });
     node.addEventListener("pointerleave", () => {
@@ -767,7 +1016,6 @@
     });
     host.replaceChildren(node);
   }
-
 
   // ---------- Hero: every IPO's first year ----------
 
@@ -792,12 +1040,14 @@
       const left = inset;
       const right = width - inset - (narrow ? 50 : 70);
       const top = 12;
-      const bottom = height - 28;
+      const bottom = height - 32;
       const lead = narrow ? 18 : 42;
       const xs = [left, ...days.map((day) => left + lead + (day / 365) * (right - left - lead))];
-      const span = Math.log(HERO_HIGH) - Math.log(HERO_LOW);
+      // The scale ends at the floor the deepest falls are held at, so no line runs into the axis labels under the plot.
+      const floor = HERO_LOW * 0.78;
+      const span = Math.log(HERO_HIGH) - Math.log(floor);
       const y = (value) => {
-        const held = Math.max(HERO_LOW * 0.78, Math.min(HERO_HIGH * 1.4, value));
+        const held = Math.max(floor, Math.min(HERO_HIGH * 1.4, value));
         return top + ((Math.log(HERO_HIGH) - Math.log(held)) / span) * (bottom - top);
       };
       const trace = (values) => {
@@ -843,7 +1093,7 @@
         : [[0, "IPO", "start"], [1, "Day 1", "start"], [days.indexOf(30) + 1, "1 month", "middle"], [days.indexOf(91) + 1, "3 months", "middle"],
           [days.indexOf(182) + 1, "6 months", "middle"], [xs.length - 1, "1 year", "end"]];
       for (const [position, text, anchor] of xLabels) {
-        over.append(svg("text", { x: xs[position] + (text === "Day 1" ? 4 : 0), y: height - 8, "text-anchor": anchor, text }));
+        over.append(svg("text", { x: xs[position] + (text === "Day 1" ? 4 : 0), y: height - 5, "text-anchor": anchor, text }));
       }
       over.append(
         svg("line", { class: "hp-base", x1: 0, x2: width, y1: y(1), y2: y(1) }),
@@ -922,16 +1172,19 @@
     });
   }
 
-  // ---------- Exhibit 8: every IPO by listing date ----------
+  // ---------- Exhibit 9: every IPO by listing date ----------
 
   function timeline(host, width, onPick) {
     const narrow = width < 620;
+    const weekly = (data.market && data.market.weekly) || [];
+    // The index runs in its own strip under the bubbles, on the same dates.
+    const strip = weekly.length ? (narrow ? 64 : 84) : 0;
     const pad = { top: 56, right: narrow ? 6 : 14, bottom: 14, left: 58 };
-    const height = narrow ? 420 : 540;
+    const height = (narrow ? 420 : 540) + (strip ? strip + 26 : 0);
     const left = pad.left;
     const right = width - pad.right;
     const top = pad.top;
-    const bottom = height - pad.bottom;
+    const bottom = height - pad.bottom - (strip ? strip + 26 : 0);
     const LOW = 0.1;
     const HIGH = 16;
     const DAY = 86400000;
@@ -970,10 +1223,10 @@
     for (let year = firstYear; year <= lastYear; year++) {
       const at = Math.max(left, x(Date.UTC(year, 0, 1)));
       const end = Math.min(right, x(Date.UTC(year + 1, 0, 1)));
-      if (year > firstYear) node.append(svg("line", { class: "grid", x1: at, x2: at, y1: top - 44, y2: bottom }));
+      if (year > firstYear) node.append(svg("line", { class: "grid", x1: at, x2: at, y1: top - 44, y2: strip ? height - pad.bottom : bottom }));
       if (end - at < 44) continue;
       node.append(svg("text", { class: "year-label", x: at + 7, y: top - 28, text: String(year) }));
-      const group = summary.groups.year.find((item) => item.key === year);
+      const group = summary.groups.listed.find((item) => item.key === year);
       if (!group) continue;
       const stats = group.stats.year_1;
       if (stats.n < 10) {
@@ -983,7 +1236,7 @@
       node.append(
         svg("rect", { class: sideOf(stats.median), x: at + 7, y: top - 19, width: 7, height: 7, rx: 1.5 }),
         svg("text", { class: "strong", x: at + 19, y: top - 12, text: (end - at > 96 ? "median " : "") + pct(stats.median) }));
-      const members = placed.filter((mark) => mark.ipo.year === year && !mark.young);
+      const members = placed.filter((mark) => mark.ipo.listed === year && !mark.young);
       medians.push({
         from: Math.min(...members.map((mark) => mark.cx)),
         to: Math.max(...members.map((mark) => mark.cx)),
@@ -1007,6 +1260,35 @@
       if (named.some((other) => Math.abs(other.cx - mark.cx) < 38 && Math.abs(other.cy - mark.cy) < 15)) continue;
       named.push(mark);
       node.append(svg("text", { class: "strong lab", x: mark.cx, y: mark.cy + 4, "text-anchor": "middle", text: mark.ipo.ticker }));
+    }
+
+    // The market the IPOs listed into.
+    let level = null;
+    if (strip) {
+      const stripTop = bottom + 26;
+      const stripBottom = stripTop + strip;
+      const weeks = weekly.map(([day, close]) => ({ time: Date.parse(day), close })).filter((week) => week.time >= start && week.time <= finish);
+      if (weeks.length > 1) {
+        const closes = weeks.map((week) => week.close);
+        const low = Math.min(...closes);
+        const high = Math.max(...closes);
+        const sy = scale(low, high, stripBottom - 4, stripTop + 6);
+        let d = "";
+        weeks.forEach((week, position) => (d += (position ? "L" : "M") + x(week.time).toFixed(1) + "," + sy(week.close).toFixed(1)));
+        const last = weeks[weeks.length - 1];
+        node.append(
+          svg("line", { class: "axis", x1: left, x2: right, y1: stripBottom, y2: stripBottom }),
+          svg("text", { class: "strong", x: left - 8, y: stripTop + 10, "text-anchor": "end", text: "IHSG" }),
+          svg("text", { x: left - 8, y: sy(high) + 22, "text-anchor": "end", text: count(Math.round(high)) }),
+          svg("text", { x: left - 8, y: stripBottom, "text-anchor": "end", text: count(Math.round(low)) }),
+          svg("path", { class: "line index thin", d }),
+          svg("circle", { class: "index-dot", cx: x(last.time), cy: sy(last.close), r: 3 }));
+        level = (time) => {
+          let best = weeks[0];
+          for (const week of weeks) if (Math.abs(week.time - time) < Math.abs(best.time - time)) best = week;
+          return best.close;
+        };
+      }
     }
 
     const ring = svg("circle", { class: "ring", visibility: "hidden" });
@@ -1037,7 +1319,8 @@
         title: hit.ipo.ticker,
         sub: hit.ipo.name,
         rows: [["Listed", format.date(hit.ipo.listing_date)], ["Raised", format.money(hit.ipo.raised)],
-          [hit.young ? "Now" : "After 1 year", pct(hit.result)]],
+          [hit.young ? "Now" : "After 1 year", pct(hit.result)],
+          ...(level ? [["IHSG that week", count(Math.round(level(hit.time)))]] : [])],
       });
     });
     node.addEventListener("pointerleave", () => {
@@ -1051,7 +1334,7 @@
     host.replaceChildren(node);
   }
 
-  // ---------- Exhibit 9: where the money went ----------
+  // ---------- Exhibit 10: where the money went ----------
 
   /** Squarified treemap: rectangles whose areas follow `value`, kept as square as they can be. */
   function squarify(items, width, height) {
@@ -1170,10 +1453,11 @@
     host.setAttribute("aria-label", CROWD_LABEL[mode](members.length, above));
 
     IPO.watch(host, (width) => {
-      const height = Math.max(120, Math.round(host.clientHeight) || 220);
-      const top = 14;
+      const height = Math.max(60, Math.round(host.clientHeight) || 220);
+      const top = height < 120 ? 12 : 20;
       const bottom = height - 22;
-      const pitch = width / members.length;
+      const edge = width < 520 ? 16 : 4; // room for the last year's name on a narrow strip
+      const pitch = (width - edge) / members.length;
       const radius = Math.max(1.6, Math.min(3.6, pitch * 0.58));
       const x = (position) => (position + 0.5) * pitch;
       const linear = (low, high) => (value) => bottom - ((value - low) / (high - low)) * (bottom - top);
@@ -1198,10 +1482,11 @@
         fade: [[1, "+100%"], [-0.5, pct(-0.5, 0)]],
         few: [[10, pct(10, 0)], [20, pct(20, 0)], [30, pct(30, 0)]].filter(([value]) => value <= best),
       }[mode];
+      // Their names stand at the left edge, where the tag over the strip and the newest dots are not.
       for (const [value, text] of guides) {
         const mark = svg("g", { class: "guide" + (mode === "pop" ? " late" : "") },
           svg("line", { x1: 0, x2: width, y1: y(value), y2: y(value) }),
-          svg("text", { x: width, y: y(value) - 7, "text-anchor": "end", text }));
+          svg("text", { x: 2, y: y(value) - 6, "text-anchor": "start", text }));
         node.append(mode === "few" ? moved(mark, capped(value), y(value)) : mark);
       }
 
@@ -1247,8 +1532,229 @@
 
       host.replaceChildren(node);
       host.plot = { cap: CROWD_CAP, best };
-    });
+    }, true);
   }
 
-  Object.assign(IPO, { dotField, pathChart, sparkline, flipChart, skewChart, sizeChart, cellBar, heroPaths, timeline, treemap, crowd });
+  // ---------- The film: every IPO as one dot, standing five ways ----------
+
+  const FILM_BIN = 0.2; // the width of one bin of one-year returns
+  const FILM_BINS = 20; // from a total loss to +300%. Everything over that shares one last bin.
+  const FILM_BEST = 10; // how many of the best the last arrangement sets aside
+
+  /** The finding under the hero as one picture: a dot for every IPO, and five ways to stand them.
+      0 in listing order along the IPO price line. 1 the first day, above the line or not. 2 a year on.
+      3 every one-year return, in bins. 4 the same with the ten best set aside.
+      This draws the first arrangement at `width` by `height` and says where each dot stands in the others.
+      The motion script walks the dots from one to the next. Nothing here moves. */
+  function film(host, width, height) {
+    if (!host || !width || !height) return null;
+    const listed = ipos.slice().sort((a, b) =>
+      (a.listing_date < b.listing_date ? -1 : a.listing_date > b.listing_date ? 1 : a.ticker < b.ticker ? -1 : 1));
+    const total = listed.length;
+    const tone = (value) => (value > 0 ? "up" : value < 0 ? "down" : "flat");
+    const aboveDay = listed.filter((ipo) => ipo.day_1 > 0);
+    const belowDay = listed.filter((ipo) => !(ipo.day_1 > 0));
+    const aged = listed.filter((ipo) => ipo.year_1 != null);
+    const young = listed.filter((ipo) => ipo.year_1 == null);
+    const aboveYear = aged.filter((ipo) => ipo.year_1 > 0);
+    const belowYear = aged.filter((ipo) => !(ipo.year_1 > 0));
+    const best = new Set(aged.slice().sort((a, b) => b.year_1 - a.year_1).slice(0, FILM_BEST).map((ipo) => ipo.ticker));
+    const small = height < 330;
+    const labelRoom = small ? 17 : 32;
+    const lineGap = small ? 5 : Math.min(12, Math.max(7, height * 0.016));
+
+    // The two blocks either side of the line. The largest dot that lets both days fit, with the latecomers parked beside them.
+    const parkCols = young.length > 6 ? 2 : young.length ? 1 : 0;
+    const parkUnits = parkCols ? parkCols + 1.1 : 0;
+    let block = null;
+    for (let cols = 5; cols <= 70; cols++) {
+      const rowsUp = Math.max(Math.ceil(aboveDay.length / cols), Math.ceil(aboveYear.length / cols));
+      const rowsDown = Math.max(Math.ceil(belowDay.length / cols), Math.ceil(belowYear.length / cols));
+      const pitch = Math.min(width / (cols + parkUnits), (height - 2 * labelRoom - 2 * lineGap) / (rowsUp + rowsDown), 64);
+      if (!block || pitch > block.pitch + 0.01) block = { cols, rowsUp, rowsDown, pitch };
+    }
+    const pitch = Math.max(2, block.pitch);
+    const radius = pitch * 0.4;
+    const used = 2 * labelRoom + 2 * lineGap + (block.rowsUp + block.rowsDown) * pitch;
+    const lineY = Math.round((height - used) / 2 + labelRoom + block.rowsUp * pitch + lineGap);
+    const left = (width - (block.cols + parkUnits) * pitch) / 2;
+
+    /** Fill a block column by column, so a dot keeps roughly the place along the line that its listing date gave it. */
+    const stand = (group, upward, spots, extra) => {
+      const rows = Math.max(1, Math.ceil(group.length / block.cols));
+      group.forEach((ipo, index) => {
+        const col = Math.floor(index / rows);
+        const row = index % rows;
+        spots.set(ipo.ticker, {
+          x: left + (col + 0.5) * pitch,
+          y: lineY + (upward ? -1 : 1) * (lineGap + (row + 0.5) * pitch),
+          s: 1,
+          ...extra(ipo),
+        });
+      });
+      return rows;
+    };
+
+    // 0: on the line.
+    const along = width / total;
+    const fine = Math.min(1, Math.max(0.8, along * 0.36) / radius);
+    const line = new Map(listed.map((ipo, index) => [ipo.ticker, { x: (index + 0.5) * along, y: lineY, s: fine, tone: "wait", ring: 0, show: 1 }]));
+
+    // 1: the first day.
+    const day = new Map();
+    const dayRowsUp = stand(aboveDay, true, day, () => ({ tone: "up", ring: 0, show: 1 }));
+    const dayRowsDown = stand(belowDay, false, day, (ipo) => ({ tone: tone(ipo.day_1), ring: 0, show: 1 }));
+
+    // 2: a year on. The ones without a one-year price wait beside the blocks, on the line.
+    const year = new Map();
+    const yearRowsUp = stand(aboveYear, true, year, () => ({ tone: "up", ring: 0, show: 1 }));
+    const yearRowsDown = stand(belowYear, false, year, (ipo) => ({ tone: tone(ipo.year_1), ring: 0, show: 1 }));
+    const parkRows = parkCols ? Math.ceil(young.length / parkCols) : 0;
+    const parkLeft = left + (block.cols + 1.1) * pitch;
+    young.forEach((ipo, index) => {
+      year.set(ipo.ticker, {
+        x: parkLeft + (index % parkCols + 0.5) * pitch,
+        y: lineY + (Math.floor(index / parkCols) - (parkRows - 1) / 2) * pitch,
+        s: 1,
+        tone: "wait",
+        ring: 1,
+        show: 1,
+      });
+    });
+
+    // 3: every one-year return in bins of 20 points. A return on a bin's upper edge belongs to that bin,
+    // so an IPO exactly at its IPO price stands left of the line with the ones below it.
+    const binOf = (value) => (value > FILM_BIN * FILM_BINS - 1 ? FILM_BINS
+      : Math.max(0, Math.min(FILM_BINS - 1, Math.ceil((value + 1) / FILM_BIN - 1e-9) - 1)));
+    const groups = Array.from({ length: FILM_BINS + 1 }, () => []);
+    for (const ipo of aged) groups[binOf(ipo.year_1)].push(ipo);
+    const overGap = 0.7;
+    const binWidth = width / (FILM_BINS + overGap + 1);
+    const topRoom = small ? 34 : 50;
+    const axisRoom = small ? 20 : 28;
+    let bins = null;
+    for (let per = 1; per <= 8; per++) {
+      const rows = Math.max(...groups.map((group) => Math.ceil(group.length / per)));
+      const size = Math.min((binWidth - Math.max(1.5, binWidth * 0.14)) / per, (height - topRoom - axisRoom) / rows, pitch);
+      if (!bins || size > bins.pitch + 0.01) bins = { per, rows, pitch: size };
+    }
+    const step = Math.max(1.5, bins.pitch);
+    const baseY = Math.round((height - (topRoom + bins.rows * step + axisRoom)) / 2 + topRoom + bins.rows * step);
+    const plotTop = baseY - bins.rows * step;
+    const binLeft = (slot) => (slot === FILM_BINS ? (FILM_BINS + overGap) * binWidth : slot * binWidth);
+    const xOf = (value) => ((value + 1) / FILM_BIN) * binWidth;
+    const sorted = new Map();
+    groups.forEach((group, slot) => {
+      group.sort((a, b) => a.year_1 - b.year_1 || (a.ticker < b.ticker ? -1 : 1));
+      const start = binLeft(slot) + (binWidth - bins.per * step) / 2;
+      group.forEach((ipo, index) => {
+        sorted.set(ipo.ticker, {
+          x: start + (index % bins.per + 0.5) * step,
+          y: baseY - (Math.floor(index / bins.per) + 0.5) * step,
+          s: (step * 0.4) / radius,
+          tone: tone(ipo.year_1),
+          ring: 0,
+          show: 1,
+        });
+      });
+    });
+    for (const ipo of young) sorted.set(ipo.ticker, { ...year.get(ipo.ticker), show: 0 });
+
+    // 4: the ten best leave the count. They wait in a row at the top right, as rings.
+    const upperRow = plotTop - topRoom + (small ? 10 : 14);
+    const lowerRow = upperRow + (small ? 14 : 18);
+    const asideY = lowerRow;
+    const without = new Map(sorted);
+    aged.filter((ipo) => best.has(ipo.ticker)).sort((a, b) => b.year_1 - a.year_1).forEach((ipo, index) => {
+      without.set(ipo.ticker, { ...sorted.get(ipo.ticker), x: width - (index + 0.5) * step - 1, y: asideY, ring: 1 });
+    });
+
+    const states = [line, day, year, sorted, without].map((spots) => listed.map((ipo) => spots.get(ipo.ticker)));
+
+    // The drawing. Every label is there from the start. The motion script decides when each one shows.
+    const node = svg("svg", { class: small ? "small" : null, width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" });
+    const note = (name, ...children) => svg("g", { class: "film-note", "data-for": name }, ...children);
+    const words = (x, y, anchor, figure, text, kind) => svg("text", { class: "film-text" + (kind ? " " + kind : ""), x, y, "text-anchor": anchor },
+      ...(figure ? [svg("tspan", { class: "figure", text: figure }), svg("tspan", { text: " " + text })] : [svg("tspan", { text })]));
+    const blockLeft = left + 1;
+    const first = summary.measures.day_1;
+    const later = summary.measures.year_1;
+    const skew = summary.skew;
+    const priceLine = svg("line", { class: "film-line", x1: 0, x2: width, y1: lineY, y2: lineY });
+
+    const marker = (name, rowY, kind) => svg("g", { class: "film-marker " + kind, "data-for": name },
+      svg("line", { x1: 0, x2: 0, y1: baseY, y2: rowY + 4 }));
+    const median = marker("median", lowerRow, "median");
+    // The median's name stands left of its line where there is room, clear of the average beside it.
+    const roomLeft = xOf(skew.median) > 140;
+    median.append(words(roomLeft ? -7 : 7, lowerRow + 4, roomLeft ? "end" : "start", "", "Median " + pct(skew.median), "lab"));
+    const mean = marker("mean", upperRow, "mean");
+    const meanAll = words(7, upperRow + 4, "start", "", "Average " + pct(skew.mean), "lab");
+    const meanRest = words(7, upperRow + 4, "start", "", "Without the ten best " + pct(skew.mean_without_best_10), "lab");
+    meanAll.dataset.for = "all";
+    meanRest.dataset.for = "rest";
+    mean.append(meanAll, meanRest);
+
+    const mainEnd = FILM_BINS * binWidth;
+    const axis = note("axis",
+      svg("line", { class: "film-rule", x1: 0, x2: mainEnd, y1: baseY, y2: baseY }),
+      svg("line", { class: "film-rule", x1: binLeft(FILM_BINS), x2: width, y1: baseY, y2: baseY }),
+      words(0, baseY + (small ? 14 : 19), "start", "", pct(-1, 0)),
+      words(xOf(0), baseY + (small ? 14 : 19), "middle", "", "IPO price", "strong"),
+      ...(width >= 520 ? [words(xOf(1), baseY + (small ? 14 : 19), "middle", "", pct(1, 0))] : []),
+      words(xOf(2), baseY + (small ? 14 : 19), "middle", "", pct(2, 0)),
+      words(width, baseY + (small ? 14 : 19), "end", "", "over " + pct(FILM_BIN * FILM_BINS - 1, 0)));
+
+    const dots = svg("g", { class: "film-dots" });
+    listed.forEach((ipo, index) => {
+      const spot = states[0][index];
+      dots.append(svg("circle", {
+        class: "film-dot",
+        r: radius.toFixed(2),
+        transform: `translate(${spot.x.toFixed(2)} ${spot.y.toFixed(2)}) scale(${spot.s.toFixed(4)})`,
+      }));
+    });
+
+    node.append(
+      priceLine,
+      median,
+      mean,
+      axis,
+      note("line",
+        words(0, lineY - 12, "start", "", "IPO price", "strong"),
+        words(width, lineY - 12, "end", count(total), width < 520 ? "IPOs, oldest first" : "IPOs in the order they listed")),
+      note("day",
+        words(blockLeft, lineY - lineGap - dayRowsUp * pitch - 10, "start", count(first.up), "above the IPO price", "up"),
+        words(blockLeft, lineY + lineGap + dayRowsDown * pitch + (small ? 13 : 24), "start", count(first.n - first.up), "at or below it", "down")),
+      note("year",
+        words(blockLeft, lineY - lineGap - yearRowsUp * pitch - 10, "start", count(later.up), "above the IPO price", "up"),
+        words(blockLeft, lineY + lineGap + yearRowsDown * pitch + (small ? 13 : 24), "start", count(later.n - later.up), "at or below it", "down"),
+        ...(young.length ? [words(Math.min(width, parkLeft + parkCols * pitch),
+          Math.min(lineY - lineGap - yearRowsUp * pitch, lineY - (parkRows / 2) * pitch) - 10, "end", count(young.length), "with no one-year price")] : [])),
+      note("aside", words(width, asideY + step * 0.5 + (small ? 12 : 16), "end", "", "The ten best, set aside")),
+      dots);
+    host.replaceChildren(node);
+
+    host.plot = {
+      width,
+      height,
+      states,
+      // Where along each move a dot sets off, from 0 to 1: left to right along the line, then left to right along the returns.
+      order: {
+        listed: listed.map((ipo, index) => index / Math.max(1, total - 1)),
+        returns: listed.map((ipo, index) => states[3][index].x / width),
+        best: listed.map((ipo) => (best.has(ipo.ticker) ? 1 : 0)),
+        last: listed.map((ipo, index) => (best.has(ipo.ticker) ? 1 - states[4][index].x / width : 0)),
+      },
+      line: {
+        flat: { x1: 0, y1: lineY, x2: width, y2: lineY },
+        upright: { x1: xOf(0), y1: baseY + 5, x2: xOf(0), y2: plotTop - 6 },
+      },
+      marks: { median: xOf(skew.median), mean: xOf(skew.mean), rest: xOf(skew.mean_without_best_10) },
+    };
+    return host.plot;
+  }
+
+  Object.assign(IPO, { DOT_PHRASES, dotField, pathChart, sparkline, flipChart, highChart, monthBars, skewChart, sizeChart, cellBar,
+    heroPaths, timeline, treemap, crowd, film });
 })();

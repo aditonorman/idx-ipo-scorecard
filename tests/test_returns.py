@@ -6,8 +6,9 @@ import pandas as pd
 import pytest
 
 import returns
-from returns import (HORIZONS, JAKARTA, PATH_DAYS, clean_history, fetch_daily, first_day_prices,
-                     first_odd_move, ipo_returns, last_finished_day, last_trade_day, real_closes, value_path)
+from returns import (HORIZONS, JAKARTA, LATER_HORIZONS, PATH_DAYS, PriceError, clean_history, fetch_daily,
+                     first_day_prices, first_odd_move, first_year_shape, ipo_returns, last_finished_day,
+                     last_trade_day, monthly_value_traded, real_closes, value_path, whole_rupiah_rows)
 
 
 def test_first_day_return_starts_at_the_ipo_price(prices, steady_index):
@@ -169,7 +170,7 @@ def test_horizon_without_trading_is_marked_quiet(prices, steady_index):
     stock = prices([110.0] * 40, every_day=True)
     stock.iloc[5:, stock.columns.get_loc("Volume")] = 0   # suspended from day five on
     result = ipo_returns("TEST", 100, stock=stock, index=steady_index)
-    assert result["quiet"] == "week_1 month_1 month_3 month_6 year_1"
+    assert result["quiet"] == "week_1 month_1 month_3 month_6 year_1 year_2 year_3"
     assert result["week_1"] == 0.10
     assert result["last_trade"] == stock.index[4].date().isoformat()
     assert result["last_date"] == stock.index[-1].date().isoformat()
@@ -289,3 +290,158 @@ def test_index_symbol_gets_a_safe_file_name(fake_yahoo, prices, tmp_path):
     answers.append(prices([7000.0]))
     fetch_daily("^JKSE")
     assert (tmp_path / "_JKSE.csv").exists()
+
+
+def test_first_year_shape_finds_the_high_the_low_and_the_first_day_under_water(prices):
+    # One row per calendar day. Rp 100 at the IPO: up to 150 on day 2, under water from day 4.
+    closes = [120.0, 130.0, 150.0, 110.0, 90.0, 80.0, 95.0]
+    shape = first_year_shape(value_path(prices(closes, every_day=True), 100))
+    assert shape == {
+        "year_high": 0.5, "year_high_day": 2,
+        "year_low": -0.2, "year_low_day": 5,
+        "first_below_day": 4,
+        "days_above": round(4 / 7, 4),
+    }
+
+
+def test_first_year_shape_when_the_first_close_was_the_best(prices):
+    shape = first_year_shape(value_path(prices([135.0, 120.0, 135.0, 101.0], every_day=True), 100))
+    assert shape["year_high"] == 0.35
+    assert shape["year_high_day"] == 0          # a later tie does not move the high
+    assert shape["first_below_day"] is None     # it never closed below the IPO price
+    assert shape["days_above"] == 1.0
+
+
+def test_first_year_shape_counts_a_close_at_the_ipo_price_as_neither(prices):
+    shape = first_year_shape(value_path(prices([100.0, 100.0, 99.0], every_day=True), 100))
+    assert shape["first_below_day"] == 2
+    assert shape["days_above"] == 0.0
+
+
+def test_first_year_shape_stops_after_365_days(prices):
+    # 400 calendar days, each close one rupiah higher, then a collapse in the second year.
+    closes = [101.0 + day for day in range(366)] + [10.0] * 34
+    shape = first_year_shape(value_path(prices(closes, every_day=True), 100))
+    assert shape["year_high_day"] == 365 and shape["year_high"] == 3.66
+    assert shape["year_low"] == 0.01 and shape["first_below_day"] is None
+
+
+def test_first_year_shape_ignores_days_that_cannot_be_trusted(prices):
+    stock = prices([110.0, 120.0, 400.0, 420.0], every_day=True)
+    shape = first_year_shape(value_path(stock, 100), until=stock.index[1])
+    assert shape["year_high"] == 0.2 and shape["year_high_day"] == 1
+
+
+def test_ipo_returns_carry_the_first_year_shape_and_the_first_day_volume(prices, steady_index):
+    stock = prices([125.0, 150.0, 120.0, 96.0], every_day=True)
+    stock["Volume"] = [40_000.0, 500.0, 500.0, 500.0]
+    result = ipo_returns("TEST", 100, stock=stock, index=steady_index)
+    assert result["year_high"] == 0.5 and result["year_high_day"] == 1
+    assert result["first_below_day"] == 3
+    assert result["first_volume"] == 40_000
+
+
+def test_first_day_volume_is_counted_in_the_shares_of_the_day(prices, steady_index):
+    # After a 1-for-10 split Yahoo multiplies earlier volumes by ten.
+    stock = prices([13.5, 14.0, 15.0], splits={2: 10.0})
+    stock["Volume"] = [400_000.0, 1000.0, 1000.0]
+    assert ipo_returns("TEST", 100, stock=stock, index=steady_index)["first_volume"] == 40_000
+
+
+def test_first_year_shape_stops_at_an_impossible_move(prices, steady_index):
+    # Row 3 jumps far beyond any daily limit, so nothing from that day on is used.
+    stock = prices([110.0, 112.0, 111.0, 900.0, 950.0], every_day=True)
+    result = ipo_returns("TEST", 100, stock=stock, index=steady_index)
+    assert result["odd_move_date"] is not None
+    assert result["year_high"] == 0.12 and result["year_high_day"] == 1
+
+
+def test_later_horizons_are_measured_like_the_others(prices, steady_index):
+    # One row per calendar day, each close one rupiah higher: row N closes at 101 + N.
+    closes = [101.0 + day for day in range(1100)]
+    result = ipo_returns("TEST", 100, stock=prices(closes, every_day=True), index=steady_index)
+    assert LATER_HORIZONS == {"year_2": 730, "year_3": 1095}
+    assert result["year_2"] == 7.31 and result["year_3"] == 10.96
+    assert result["year_2_vs_index"] == 7.31
+    assert not set(LATER_HORIZONS.values()) & set(PATH_DAYS)   # the first-year path stays one year long
+
+
+def test_a_young_ipo_has_no_later_horizons(prices, until_today):
+    stock = prices([101.0 + day for day in range(400)], every_day=True)
+    result = ipo_returns("TEST", 100, stock=stock, index=until_today(stock))
+    assert result["year_1"] == 3.66
+    assert result["year_2"] is None and result["year_3"] is None and result["year_3_vs_index"] is None
+
+
+def test_first_close_below_the_ceiling(prices, steady_index):
+    # 100 -> 135 -> 182 at the ceiling, then 190: the first close an ordinary buyer could get.
+    stock = prices([135.0, 182.0, 190.0, 150.0], every_day=True)
+    result = ipo_returns("TEST", 100, stock=stock, index=steady_index)
+    assert result["ceiling_streak"] == 2
+    assert result["free_day"] == 2 and result["free_close"] == 0.9
+
+
+def test_without_a_ceiling_close_the_first_close_is_the_free_one(prices, steady_index):
+    result = ipo_returns("TEST", 100, stock=prices([112.0, 113.0]), index=steady_index)
+    assert result["free_day"] == 0 and result["free_close"] == result["day_1"] == 0.12
+
+
+def test_no_free_close_while_the_ceiling_run_is_still_going(prices, until_today):
+    stock = prices([135.0, 182.0])
+    result = ipo_returns("TEST", 100, stock=stock, index=until_today(stock))
+    assert result["ceiling_streak"] == 2
+    assert result["free_day"] is None and result["free_close"] is None
+
+
+def test_value_traded_by_month(prices):
+    # 70 calendar days: two finished months of 30 days and ten days of a third.
+    stock = prices([100.0] * 70, every_day=True)
+    stock["Volume"] = [50e6] * 30 + [10e6] * 15 + [2e6] * 15 + [1e6] * 10
+    months = monthly_value_traded(stock)
+    assert len(months) == 12
+    assert months[0] == 5.0                    # Rp 100 x 50 million shares = Rp 5 bn a day
+    assert months[1] == 0.6                    # the middle of fifteen days at 1.0 and fifteen at 0.2
+    assert months[2:] == [None] * 10           # the third month is not over yet
+
+
+def test_value_traded_is_the_same_before_and_after_a_split(prices):
+    whole_shares = prices([1000.0] * 30, every_day=True)
+    whole_shares["Volume"] = 1e6
+    as_yahoo_shows_it = prices([100.0] * 30, every_day=True)     # after a later 1-for-10 split
+    as_yahoo_shows_it["Volume"] = 10e6
+    assert monthly_value_traded(whole_shares)[0] == monthly_value_traded(as_yahoo_shows_it)[0] == 1.0
+
+
+def test_value_traded_stops_where_the_prices_stop_being_trusted(prices):
+    stock = prices([100.0] * 95, every_day=True)
+    months = monthly_value_traded(stock, until=stock.index[61])
+    assert months[0] is not None and months[1] is not None and months[2] is None
+
+
+def test_value_traded_without_a_volume_column(prices):
+    assert monthly_value_traded(prices([100.0] * 40).drop(columns="Volume")) == [None] * 12
+
+
+def test_closes_that_are_not_whole_rupiah_are_left_out(prices, steady_index):
+    stock = prices([125.0, 130.0, 130.5, 128.0], every_day=True)
+    kept = whole_rupiah_rows(stock)
+    assert list(kept["Close"]) == [125.0, 130.0, 128.0]
+    # Day 2 has no usable close, so the close before it stands in.
+    result = ipo_returns("TEST", 100, stock=stock, index=steady_index)
+    assert result["trading_days"] == 3 and result["latest"] == 0.28
+
+
+def test_a_split_adjusted_close_still_counts_as_whole(prices):
+    # Rp 1,000 before a 1-for-3 split shows as 333.33 afterwards. That is a real, whole close.
+    stock = prices([333.3333, 334.0], splits={1: 3.0})
+    assert len(whole_rupiah_rows(stock)) == 2
+    odd_first_day = prices([120.5, 121.0])
+    assert len(whole_rupiah_rows(odd_first_day)) == 2    # the first-day checks judge this one
+
+
+def test_a_download_without_the_split_column_is_refused(fake_yahoo, prices, tmp_path):
+    answers, _calls = fake_yahoo
+    answers.append(prices([10.0, 11.0]).drop(columns="Stock Splits"))
+    with pytest.raises(PriceError, match="Stock Splits"):
+        fetch_daily("AAAA.JK")
+    assert not (tmp_path / "AAAA.JK.csv").exists()
