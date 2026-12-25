@@ -1,5 +1,5 @@
 window.SCORECARD = {
- "built": "2026-12-25",
+ "built": "2026-12-26",
  "prices_to": "2026-12-23",
  "horizons": [
   {
